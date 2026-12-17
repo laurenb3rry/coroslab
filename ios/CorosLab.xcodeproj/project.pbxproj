@@ -1,0 +1,485 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		147C5B7825310229593DFCC4 /* SleepBreakdownSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = F45CCC77A6D9CEC5A9729182 /* SleepBreakdownSection.swift */; };
+		1AC29CD14670ADA30F450F3E /* Tokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34F42F790E48F7657B8F5363 /* Tokens.swift */; };
+		27FEAB7D1EB608A52D672668 /* TrainingTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F61DF0244CF7FB75876AA709 /* TrainingTabView.swift */; };
+		2899D1F8C6282F3A91BA4FFC /* CausalWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A5FFB0FC0144BF86172EFF4 /* CausalWebView.swift */; };
+		305449EC8E6D373CA82EB87A /* EquilibriumFieldView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4F6ED22565529A6C4A878CA /* EquilibriumFieldView.swift */; };
+		392B1E57AF6F41BF030DF502 /* RhythmActogramView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6F260BE890C146B0B1CD9C6 /* RhythmActogramView.swift */; };
+		39AF078EACA62486FFA416D4 /* SleepTrendsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 634668610E654210AEFDCD95 /* SleepTrendsView.swift */; };
+		3BD389D41923DDD8A22675EC /* WorkoutDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5E64454FBFE6F099D1B3024 /* WorkoutDetailView.swift */; };
+		451F4038BDDCBDD29E106676 /* TrainingTrendsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 346A98730E60BEAAD4530F80 /* TrainingTrendsView.swift */; };
+		4627068DF24C10F8B926ECE9 /* RootTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24A726C288BE904A04C0375B /* RootTabView.swift */; };
+		5220D38928A7A3186DE2D713 /* StateTodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 608A028D32C82801A252FAA8 /* StateTodayView.swift */; };
+		584964E6936DACF620E73B4B /* AppStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77BE76AE1572A9F6F5EEBCFE /* AppStore.swift */; };
+		654D0063C656B42181FB1514 /* CorosLabUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 560A0C1177D258CE4C5ED84D /* CorosLabUITests.swift */; };
+		6C3CB9947BFE2E36A03F4AAC /* CorosLabCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4B3257BFCE2232C920DE4EBF /* CorosLabCore */; };
+		74B63C9351921FAA773C3428 /* FloatingTopoPathView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA744753162F35D78ED0ADFF /* FloatingTopoPathView.swift */; };
+		A27611D46AEC6D559CCD786D /* WorkoutWaveChartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62C599DE7A86207F2083BFBB /* WorkoutWaveChartView.swift */; };
+		A39D0CA9B71C52B3D5A55081 /* TrainingAtlasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E85F40A8408DDC4BB058F60 /* TrainingAtlasView.swift */; };
+		B33C8A60B5B38E07F05616CE /* SyncSettingsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFC24E724D637D0F8D6C0BEA /* SyncSettingsSheet.swift */; };
+		BCDEA934D2501353B4C4CE9F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CFDBAC21689581B04CB7ABB5 /* Assets.xcassets */; };
+		C2AE5A1F22FB2342D494C495 /* TrainingBridgeProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0F9B07E1460B3388006732B /* TrainingBridgeProtocol.swift */; };
+		DEA119C8018AC644303948A8 /* coros_seed.sqlite.gz in Resources */ = {isa = PBXBuildFile; fileRef = 38B3D94775BA8FDA1F1AEFE5 /* coros_seed.sqlite.gz */; };
+		EE68C1E5BBF617E196321C88 /* StateTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC9A8716770E99F84992F6FE /* StateTabView.swift */; };
+		F5C32EB64D18BC0C9A2BF366 /* CorosLabApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10F7E47263965D2184236B80 /* CorosLabApp.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		D36D33020B6BB89396BD1B34 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5DAC8BD2CF8BDC3CBA5DA5E8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AD5ECE32849AC86B269DB09E;
+			remoteInfo = CorosLab;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		0DF29701E7D20FB7A0011A69 /* CorosLab.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CorosLab.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		10F7E47263965D2184236B80 /* CorosLabApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CorosLabApp.swift; path = CorosLab/App/CorosLabApp.swift; sourceTree = "<group>"; };
+		1BD84631890B63CF4ACBB937 /* CorosLabUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CorosLabUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		24A726C288BE904A04C0375B /* RootTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RootTabView.swift; path = CorosLab/App/RootTabView.swift; sourceTree = "<group>"; };
+		346A98730E60BEAAD4530F80 /* TrainingTrendsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TrainingTrendsView.swift; path = CorosLab/Features/Training/TrainingTrendsView.swift; sourceTree = "<group>"; };
+		34F42F790E48F7657B8F5363 /* Tokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Tokens.swift; path = CorosLab/DesignSystem/Tokens.swift; sourceTree = "<group>"; };
+		38B3D94775BA8FDA1F1AEFE5 /* coros_seed.sqlite.gz */ = {isa = PBXFileReference; lastKnownFileType = archive.gzip; name = coros_seed.sqlite.gz; path = CorosLab/Resources/coros_seed.sqlite.gz; sourceTree = "<group>"; };
+		3FB6BD64A997C517BC11CC6E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = CorosLab/Resources/Info.plist; sourceTree = "<group>"; };
+		43A699B3559D8702FC5F0D7C /* CorosLab.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = CorosLab.entitlements; path = CorosLab/Resources/CorosLab.entitlements; sourceTree = "<group>"; };
+		560A0C1177D258CE4C5ED84D /* CorosLabUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CorosLabUITests.swift; path = CorosLabUITests/CorosLabUITests.swift; sourceTree = "<group>"; };
+		608A028D32C82801A252FAA8 /* StateTodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = StateTodayView.swift; path = CorosLab/Features/State/StateTodayView.swift; sourceTree = "<group>"; };
+		62C599DE7A86207F2083BFBB /* WorkoutWaveChartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WorkoutWaveChartView.swift; path = CorosLab/Features/Training/WorkoutWaveChartView.swift; sourceTree = "<group>"; };
+		634668610E654210AEFDCD95 /* SleepTrendsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SleepTrendsView.swift; path = CorosLab/Features/State/SleepTrendsView.swift; sourceTree = "<group>"; };
+		6E85F40A8408DDC4BB058F60 /* TrainingAtlasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TrainingAtlasView.swift; path = CorosLab/Features/Training/TrainingAtlasView.swift; sourceTree = "<group>"; };
+		77BE76AE1572A9F6F5EEBCFE /* AppStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppStore.swift; path = CorosLab/App/AppStore.swift; sourceTree = "<group>"; };
+		8A5FFB0FC0144BF86172EFF4 /* CausalWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CausalWebView.swift; path = CorosLab/Features/Web/CausalWebView.swift; sourceTree = "<group>"; };
+		A0F9B07E1460B3388006732B /* TrainingBridgeProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TrainingBridgeProtocol.swift; path = CorosLab/App/TrainingBridgeProtocol.swift; sourceTree = "<group>"; };
+		A4F6ED22565529A6C4A878CA /* EquilibriumFieldView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = EquilibriumFieldView.swift; path = CorosLab/Features/State/EquilibriumFieldView.swift; sourceTree = "<group>"; };
+		B5E64454FBFE6F099D1B3024 /* WorkoutDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WorkoutDetailView.swift; path = CorosLab/Features/Training/WorkoutDetailView.swift; sourceTree = "<group>"; };
+		BC9A8716770E99F84992F6FE /* StateTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = StateTabView.swift; path = CorosLab/Features/State/StateTabView.swift; sourceTree = "<group>"; };
+		CFC24E724D637D0F8D6C0BEA /* SyncSettingsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SyncSettingsSheet.swift; path = CorosLab/Features/Settings/SyncSettingsSheet.swift; sourceTree = "<group>"; };
+		CFDBAC21689581B04CB7ABB5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = CorosLab/Resources/Assets.xcassets; sourceTree = "<group>"; };
+		DA744753162F35D78ED0ADFF /* FloatingTopoPathView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FloatingTopoPathView.swift; path = CorosLab/Features/Training/FloatingTopoPathView.swift; sourceTree = "<group>"; };
+		E6F260BE890C146B0B1CD9C6 /* RhythmActogramView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RhythmActogramView.swift; path = CorosLab/Features/Rhythm/RhythmActogramView.swift; sourceTree = "<group>"; };
+		F45CCC77A6D9CEC5A9729182 /* SleepBreakdownSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SleepBreakdownSection.swift; path = CorosLab/Features/State/SleepBreakdownSection.swift; sourceTree = "<group>"; };
+		F61DF0244CF7FB75876AA709 /* TrainingTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TrainingTabView.swift; path = CorosLab/Features/Training/TrainingTabView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		4CC28E8063397C3277FB7B0E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F001BC2AF9EB5498B3360756 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6C3CB9947BFE2E36A03F4AAC /* CorosLabCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		5151B46607EBC8890D8DFCC2 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				0DF29701E7D20FB7A0011A69 /* CorosLab.app */,
+				1BD84631890B63CF4ACBB937 /* CorosLabUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		56387093F0585E2E415F0A30 /* CorosLab */ = {
+			isa = PBXGroup;
+			children = (
+				77BE76AE1572A9F6F5EEBCFE /* AppStore.swift */,
+				10F7E47263965D2184236B80 /* CorosLabApp.swift */,
+				24A726C288BE904A04C0375B /* RootTabView.swift */,
+				A0F9B07E1460B3388006732B /* TrainingBridgeProtocol.swift */,
+				34F42F790E48F7657B8F5363 /* Tokens.swift */,
+				E6F260BE890C146B0B1CD9C6 /* RhythmActogramView.swift */,
+				CFC24E724D637D0F8D6C0BEA /* SyncSettingsSheet.swift */,
+				A4F6ED22565529A6C4A878CA /* EquilibriumFieldView.swift */,
+				F45CCC77A6D9CEC5A9729182 /* SleepBreakdownSection.swift */,
+				634668610E654210AEFDCD95 /* SleepTrendsView.swift */,
+				BC9A8716770E99F84992F6FE /* StateTabView.swift */,
+				608A028D32C82801A252FAA8 /* StateTodayView.swift */,
+				DA744753162F35D78ED0ADFF /* FloatingTopoPathView.swift */,
+				6E85F40A8408DDC4BB058F60 /* TrainingAtlasView.swift */,
+				F61DF0244CF7FB75876AA709 /* TrainingTabView.swift */,
+				346A98730E60BEAAD4530F80 /* TrainingTrendsView.swift */,
+				B5E64454FBFE6F099D1B3024 /* WorkoutDetailView.swift */,
+				62C599DE7A86207F2083BFBB /* WorkoutWaveChartView.swift */,
+				8A5FFB0FC0144BF86172EFF4 /* CausalWebView.swift */,
+			);
+			name = CorosLab;
+			sourceTree = "<group>";
+		};
+		A024F06580C79B7582C3806A /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				CFDBAC21689581B04CB7ABB5 /* Assets.xcassets */,
+				38B3D94775BA8FDA1F1AEFE5 /* coros_seed.sqlite.gz */,
+				3FB6BD64A997C517BC11CC6E /* Info.plist */,
+				43A699B3559D8702FC5F0D7C /* CorosLab.entitlements */,
+			);
+			name = Resources;
+			sourceTree = "<group>";
+		};
+		ADCF10F76EBF2A74473E9DC4 = {
+			isa = PBXGroup;
+			children = (
+				56387093F0585E2E415F0A30 /* CorosLab */,
+				A024F06580C79B7582C3806A /* Resources */,
+				F813BF1F1420435B0992C9D4 /* CorosLabUITests */,
+				5151B46607EBC8890D8DFCC2 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		F813BF1F1420435B0992C9D4 /* CorosLabUITests */ = {
+			isa = PBXGroup;
+			children = (
+				560A0C1177D258CE4C5ED84D /* CorosLabUITests.swift */,
+			);
+			name = CorosLabUITests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		14CB04313C8AB5EA8CF14C59 /* CorosLabUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0C690BE3650202EB4B0D17FA /* Build configuration list for PBXNativeTarget "CorosLabUITests" */;
+			buildPhases = (
+				396387BF1E063AF9DAEAED11 /* Sources */,
+				4CC28E8063397C3277FB7B0E /* Frameworks */,
+				D6E83E063B4FEAF2000CE7E0 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				8D2F3D680A63CDA7188E5C77 /* PBXTargetDependency */,
+			);
+			name = CorosLabUITests;
+			productName = CorosLabUITests;
+			productReference = 1BD84631890B63CF4ACBB937 /* CorosLabUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		AD5ECE32849AC86B269DB09E /* CorosLab */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 23746EFE221170E24101FE05 /* Build configuration list for PBXNativeTarget "CorosLab" */;
+			buildPhases = (
+				8682261519D15BD64A9E5D31 /* Sources */,
+				F001BC2AF9EB5498B3360756 /* Frameworks */,
+				E28FAD8F60ECDED9B4AD087A /* Resources */,
+				C0A1B2C3D4E5F60718293A4B /* Copy Optional Local Data & Profile */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CorosLab;
+			packageProductDependencies = (
+				4B3257BFCE2232C920DE4EBF /* CorosLabCore */,
+			);
+			productName = CorosLab;
+			productReference = 0DF29701E7D20FB7A0011A69 /* CorosLab.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		5DAC8BD2CF8BDC3CBA5DA5E8 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2600;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					14CB04313C8AB5EA8CF14C59 = {
+						CreatedOnToolsVersion = 26.0;
+						TestTargetID = AD5ECE32849AC86B269DB09E;
+					};
+					AD5ECE32849AC86B269DB09E = {
+						CreatedOnToolsVersion = 26.0;
+					};
+				};
+			};
+			buildConfigurationList = 3D29D9F3A882C4202964FB56 /* Build configuration list for PBXProject "CorosLab" */;
+			compatibilityVersion = "Xcode 15.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = ADCF10F76EBF2A74473E9DC4;
+			packageReferences = (
+				B5D60F457A6A0B43BA4EF5E4 /* XCLocalSwiftPackageReference "Packages/CorosLabCore" */,
+			);
+			productRefGroup = 5151B46607EBC8890D8DFCC2 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				AD5ECE32849AC86B269DB09E /* CorosLab */,
+				14CB04313C8AB5EA8CF14C59 /* CorosLabUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		D6E83E063B4FEAF2000CE7E0 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E28FAD8F60ECDED9B4AD087A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BCDEA934D2501353B4C4CE9F /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		C0A1B2C3D4E5F60718293A4B /* Copy Optional Local Data & Profile */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Copy Optional Local Data & Profile";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "RES_DIR=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\nif [ -f \"${SRCROOT}/CorosLab/Resources/personal_profile.local.json\" ]; then\n  cp -f \"${SRCROOT}/CorosLab/Resources/personal_profile.local.json\" \"${RES_DIR}/personal_profile.local.json\"\nfi\nif [ -f \"${SRCROOT}/CorosLab/Resources/coros_seed.sqlite.gz\" ]; then\n  cp -f \"${SRCROOT}/CorosLab/Resources/coros_seed.sqlite.gz\" \"${RES_DIR}/coros_seed.sqlite.gz\"\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		396387BF1E063AF9DAEAED11 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				654D0063C656B42181FB1514 /* CorosLabUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8682261519D15BD64A9E5D31 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				584964E6936DACF620E73B4B /* AppStore.swift in Sources */,
+				F5C32EB64D18BC0C9A2BF366 /* CorosLabApp.swift in Sources */,
+				4627068DF24C10F8B926ECE9 /* RootTabView.swift in Sources */,
+				C2AE5A1F22FB2342D494C495 /* TrainingBridgeProtocol.swift in Sources */,
+				1AC29CD14670ADA30F450F3E /* Tokens.swift in Sources */,
+				392B1E57AF6F41BF030DF502 /* RhythmActogramView.swift in Sources */,
+				B33C8A60B5B38E07F05616CE /* SyncSettingsSheet.swift in Sources */,
+				305449EC8E6D373CA82EB87A /* EquilibriumFieldView.swift in Sources */,
+				147C5B7825310229593DFCC4 /* SleepBreakdownSection.swift in Sources */,
+				39AF078EACA62486FFA416D4 /* SleepTrendsView.swift in Sources */,
+				EE68C1E5BBF617E196321C88 /* StateTabView.swift in Sources */,
+				5220D38928A7A3186DE2D713 /* StateTodayView.swift in Sources */,
+				74B63C9351921FAA773C3428 /* FloatingTopoPathView.swift in Sources */,
+				A39D0CA9B71C52B3D5A55081 /* TrainingAtlasView.swift in Sources */,
+				27FEAB7D1EB608A52D672668 /* TrainingTabView.swift in Sources */,
+				451F4038BDDCBDD29E106676 /* TrainingTrendsView.swift in Sources */,
+				3BD389D41923DDD8A22675EC /* WorkoutDetailView.swift in Sources */,
+				A27611D46AEC6D559CCD786D /* WorkoutWaveChartView.swift in Sources */,
+				2899D1F8C6282F3A91BA4FFC /* CausalWebView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		8D2F3D680A63CDA7188E5C77 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AD5ECE32849AC86B269DB09E /* CorosLab */;
+			targetProxy = D36D33020B6BB89396BD1B34 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		4E74312DBBD620AE1CB5D771 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.4;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		5515922861AA5F15A8B0A911 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.coroslab.app.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = CorosLab;
+			};
+			name = Debug;
+		};
+		70A5F3AAC43D0790B57ED51A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = CorosLab/Resources/CorosLab.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = DP3KBQVZ4X;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = CorosLab/Resources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.coroslab.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		855D4B0C75ECD556474FD8F5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.4;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		967DE5DAE8F9C3546488D3FD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = CorosLab/Resources/CorosLab.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = DP3KBQVZ4X;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = CorosLab/Resources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.coroslab.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		BAA60CA66E8ACD183EC7AF1B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.coroslab.app.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = CorosLab;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		0C690BE3650202EB4B0D17FA /* Build configuration list for PBXNativeTarget "CorosLabUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5515922861AA5F15A8B0A911 /* Debug */,
+				BAA60CA66E8ACD183EC7AF1B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		23746EFE221170E24101FE05 /* Build configuration list for PBXNativeTarget "CorosLab" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				967DE5DAE8F9C3546488D3FD /* Debug */,
+				70A5F3AAC43D0790B57ED51A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		3D29D9F3A882C4202964FB56 /* Build configuration list for PBXProject "CorosLab" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				855D4B0C75ECD556474FD8F5 /* Debug */,
+				4E74312DBBD620AE1CB5D771 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		B5D60F457A6A0B43BA4EF5E4 /* XCLocalSwiftPackageReference "Packages/CorosLabCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/CorosLabCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		4B3257BFCE2232C920DE4EBF /* CorosLabCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B5D60F457A6A0B43BA4EF5E4 /* XCLocalSwiftPackageReference "Packages/CorosLabCore" */;
+			productName = CorosLabCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 5DAC8BD2CF8BDC3CBA5DA5E8 /* Project object */;
+}

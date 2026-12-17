@@ -1,0 +1,52 @@
+# ==============================================================================
+# CorosLab — Lean iOS-Only Git Ignore (Excludes All Personal Data & Artifacts)
+# ==============================================================================
+
+# --- Non-iOS workspace directories (keep repo strictly lean to ios/) ---
+/charts/
+/contracts/
+/data/
+/design_refs/
+/infra/
+/raw/
+/reports/
+/scripts/
+/src/
+/web/
+/.venv/
+/.tokensave/
+/status 12.10.md
+
+# --- Personal Health, Sleep, GPS, Activity Data & Local Profile (NEVER commit) ---
+/ios/CorosLab/Resources/coros_seed.sqlite.gz
+/ios/CorosLab/Resources/personal_profile.local.json
+*.local.json
+/ios/Packages/CorosLabCore/Tests/CorosLabCoreTests/Fixtures/
+/ios/Packages/CorosLabCore/Tests/CorosLabCoreTests/PrivateParityTests/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite.gz
+*.fit
+
+# --- Screenshots, Screen Recordings & Media ---
+/ios/build_screenshots/
+*.mp4
+*.mov
+
+# --- Xcode, SwiftPM & macOS Build/User Artifacts ---
+.DS_Store
+**/xcuserdata/
+**/.build/
+**/.swiftpm/
+DerivedData/
+*.xcresult
+*.xccheckout
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.xcuserstate
+.env
+.env.*

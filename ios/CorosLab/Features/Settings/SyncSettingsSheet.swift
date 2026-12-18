@@ -170,7 +170,7 @@ public struct SyncSettingsSheet: View {
                 }
             }
 
-            Text("Strict bundle filter reads only COROS-sourced sleep stage blocks, overnight heart rate, and workout timestamps.")
+            Text("Reads COROS sleep stages, overnight heart rate, and workouts. Background observers stay registered automatically across launches and wake sync on new sleep or workouts.")
                 .font(CorosFonts.bodySecondary)
                 .foregroundStyle(CorosColors.secondaryText)
 
@@ -202,6 +202,17 @@ public struct SyncSettingsSheet: View {
                     .font(CorosFonts.microLabel)
                     .monospacedDigit()
                     .foregroundStyle(CorosColors.primaryText)
+            }
+
+            HStack {
+                Text("AUTO SYNC")
+                    .font(CorosFonts.microAxis)
+                    .tracking(1.0)
+                    .foregroundStyle(CorosColors.mutedLabel)
+                Spacer()
+                Text(store.healthKitAuthorized ? "ON WAKE & WORKOUT" : "ENABLE APPLE HEALTH")
+                    .font(CorosFonts.microLabel)
+                    .foregroundStyle(store.healthKitAuthorized ? CorosColors.mint : CorosColors.mutedLabel)
             }
 
             HStack {

@@ -144,6 +144,7 @@ private struct DateSelectionPayload: Sendable {
 @MainActor
 @Observable
 public final class AppStore: TrainingDataProviding {
+    public static let shared = AppStore()
 
     // MARK: - Navigation & UI State
 
@@ -222,6 +223,7 @@ public final class AppStore: TrainingDataProviding {
     private static let redirectPrefKey = "coroslab.oauth.redirectPreference"
     private static let shimURLKey = "coroslab.oauth.cloudflareShimURL"
     private static let ulHostKey = "coroslab.oauth.universalLinkHost"
+    private static let healthKitAuthorizedKey = "coroslab.healthkit.authorized"
     private static let defaultShimURL = "https://YOUR_GITHUB_USERNAME.github.io/coroslab-oauth/callback.html"
     private static let defaultULHost = "coroslab.app"
 
@@ -239,7 +241,14 @@ public final class AppStore: TrainingDataProviding {
     private var activeAuthSession: ASWebAuthenticationSession?
     private var authPresentationAnchor: OAuthPresentationAnchorProvider?
     private var dateSelectTask: Task<Void, Never>?
+    private var bootTask: Task<Void, Never>?
+    private var lastSyncEpoch: Int64?
     private var hasBooted = false
+
+    private var isAutomatedTestRun: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+            || launchConfig.initialBioDate != nil
+    }
 
     public init(launchConfig: LaunchArgumentsConfig = LaunchArgumentsConfig.parse()) {
         self.launchConfig = launchConfig
@@ -248,6 +257,7 @@ public final class AppStore: TrainingDataProviding {
         self.redirectPreference = savedPref
         self.cloudflareShimURLString = UserDefaults.standard.string(forKey: Self.shimURLKey) ?? Self.defaultShimURL
         self.universalLinkHost = UserDefaults.standard.string(forKey: Self.ulHostKey) ?? Self.defaultULHost
+        self.healthKitAuthorized = UserDefaults.standard.bool(forKey: Self.healthKitAuthorizedKey)
 
         // Apply deterministic launch arguments immediately
         if let tab = launchConfig.initialTab {
@@ -276,6 +286,21 @@ public final class AppStore: TrainingDataProviding {
     // MARK: - Boot & Database Unpack (Strictly Off MainActor)
 
     public func bootIfNeeded() async {
+        if let existing = bootTask {
+            await existing.value
+            return
+        }
+        guard !hasBooted else { return }
+
+        let task = Task { @MainActor in
+            await self.performBoot()
+        }
+        bootTask = task
+        await task.value
+        bootTask = nil
+    }
+
+    private func performBoot() async {
         guard !hasBooted else { return }
         hasBooted = true
         isLoading = true
@@ -309,6 +334,7 @@ public final class AppStore: TrainingDataProviding {
             self.counterfactualResponse = payload.counterfactualResponse
             self.causalGraphSimulated = payload.causalSimulated
             self.remainingFitQuota = payload.remainingFitQuota
+            self.lastSyncEpoch = payload.lastSyncEpoch
             self.lastSyncDateText = Self.formatLastSyncEpoch(payload.lastSyncEpoch)
             self.isLoading = false
 
@@ -321,6 +347,17 @@ public final class AppStore: TrainingDataProviding {
             rebuildOAuthServices()
             if let tm = tokenManager {
                 self.oauthAuthState = await tm.authState
+            }
+
+            // Reconcile permanent iOS HealthKit authorization and automatically re-register
+            // HKObserverQuery listeners on every cold launch (including background wakes).
+            await refreshHealthKitStatusAndRegisterObservers()
+
+            // Drain any HealthKit wakes that arrived while the device was locked.
+            if !isAutomatedTestRun,
+               let coord = syncCoordinator,
+               let deferredOutcome = try? await coord.handleProtectedDataDidBecomeAvailable() {
+                await applySyncOutcome(deferredOutcome, showWarnings: false)
             }
         } catch {
             self.bootError = error.localizedDescription
@@ -647,21 +684,17 @@ public final class AppStore: TrainingDataProviding {
             return
         }
         if healthKitManager == nil { rebuildOAuthServices() }
-        guard let hk = healthKitManager, let coord = syncCoordinator else { return }
+        guard let hk = healthKitManager else { return }
         do {
-            try await hk.requestAuthorization()
-            healthKitAuthorized = true
+            let alreadyCompleted = await hk.hasCompletedAuthorizationRequest()
+            if !alreadyCompleted {
+                try await hk.requestAuthorization()
+            }
+            setHealthKitAuthorized(true)
             syncBannerError = nil
-            try await hk.registerBackgroundObservers { kind, completion in
-                let trigger: SyncTrigger
-                switch kind {
-                case .sleepAnalysis: trigger = .sleepObserver
-                case .heartRate: trigger = .heartRateObserver
-                case .workout: trigger = .workoutObserver
-                }
-                Task.detached {
-                    _ = await coord.handleObserverWake(trigger: trigger, completion: completion)
-                }
+            try await registerHealthKitObservers()
+            if alreadyCompleted {
+                syncStatusSummary = "APPLE HEALTH OBSERVERS ACTIVE"
             }
         } catch {
             syncBannerError = error.localizedDescription
@@ -669,8 +702,96 @@ public final class AppStore: TrainingDataProviding {
         #endif
     }
 
+    /// Checks iOS's persistent HealthKit authorization status and automatically wires up
+    /// `HKObserverQuery` background delivery on every app launch without re-prompting.
+    public func refreshHealthKitStatusAndRegisterObservers() async {
+        #if canImport(HealthKit)
+        guard HealthKitManager.isAvailable else { return }
+        if healthKitManager == nil { rebuildOAuthServices() }
+        guard let hk = healthKitManager else { return }
+
+        let completed = await hk.hasCompletedAuthorizationRequest()
+        setHealthKitAuthorized(completed)
+        if completed && !hk.hasActiveObservers {
+            try? await registerHealthKitObservers()
+        }
+        #endif
+    }
+
+    private func setHealthKitAuthorized(_ authorized: Bool) {
+        healthKitAuthorized = authorized
+        UserDefaults.standard.set(authorized, forKey: Self.healthKitAuthorizedKey)
+    }
+
+    #if canImport(HealthKit)
+    private func registerHealthKitObservers() async throws {
+        guard let hk = healthKitManager, let coord = syncCoordinator else { return }
+        try await hk.registerBackgroundObservers { [weak self] kind, completion in
+            let trigger: SyncTrigger
+            switch kind {
+            case .sleepAnalysis: trigger = .sleepObserver
+            case .heartRate: trigger = .heartRateObserver
+            case .workout: trigger = .workoutObserver
+            }
+            Task.detached {
+                let outcome = await coord.handleObserverWake(trigger: trigger, completion: completion)
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    Task {
+                        await self.applySyncOutcome(outcome, showWarnings: false)
+                    }
+                }
+            }
+        }
+    }
+    #endif
+
+    // MARK: - Foreground Lifecycle & Event-Driven Auto-Sync
+
+    public func handleAppDidBecomeActive() async {
+        await bootIfNeeded()
+        await refreshHealthKitStatusAndRegisterObservers()
+
+        guard !isAutomatedTestRun else { return }
+
+        // Drain any HealthKit observer wakes deferred while the iPhone was locked.
+        if let coord = syncCoordinator,
+           let deferredOutcome = try? await coord.handleProtectedDataDidBecomeAvailable() {
+            await applySyncOutcome(deferredOutcome, showWarnings: false)
+            return
+        }
+
+        // Quiet safety-net catch-up on app open if it's been >= 30 min since last sync.
+        let hasLiveSource = (oauthAuthState == .authenticated) || healthKitAuthorized
+        let isStale: Bool
+        if let last = lastSyncEpoch, last > 0 {
+            isStale = Date().timeIntervalSince1970 - Double(last) >= 30 * 60
+        } else {
+            isStale = true
+        }
+        if hasLiveSource && isStale {
+            await runForegroundAutoSync()
+        }
+    }
+
+    private func runForegroundAutoSync() async {
+        guard !isSyncing, let coord = syncCoordinator else { return }
+        isSyncing = true
+        do {
+            let outcome = try await Task.detached(priority: .utility) {
+                try await coord.runCoalescedSync(trigger: .foregroundAuto)
+            }.value
+            await applySyncOutcome(outcome, showWarnings: false)
+        } catch {
+            if let tm = tokenManager {
+                self.oauthAuthState = await tm.authState
+            }
+        }
+        isSyncing = false
+    }
+
     public func triggerManualSync() async {
-        guard !isSyncing, let coord = syncCoordinator, let repo = repository else { return }
+        guard !isSyncing, let coord = syncCoordinator else { return }
         isSyncing = true
         syncBannerError = nil
         syncStatusSummary = nil
@@ -679,45 +800,7 @@ public final class AppStore: TrainingDataProviding {
             let outcome = try await Task.detached(priority: .utility) {
                 try await coord.runCoalescedSync(trigger: .foregroundManual)
             }.value
-
-            if !outcome.warnings.isEmpty {
-                syncBannerError = outcome.warnings.prefix(3).joined(separator: "\n")
-            }
-
-            var parts: [String] = []
-            if outcome.mcpHRVUpserted > 0 { parts.append("\(outcome.mcpHRVUpserted) HRV") }
-            if outcome.mcpStressUpserted > 0 { parts.append("\(outcome.mcpStressUpserted) STRESS") }
-            if outcome.hkSleepBlocksUpserted > 0 { parts.append("\(outcome.hkSleepBlocksUpserted) SLEEP") }
-            if outcome.hkHeartRateUpserted > 0 { parts.append("\(outcome.hkHeartRateUpserted) HR") }
-            if outcome.mcpWorkoutsIngested > 0 { parts.append("\(outcome.mcpWorkoutsIngested) FIT") }
-            if parts.isEmpty {
-                syncStatusSummary = outcome.warnings.isEmpty ? "SYNCED · UP TO DATE" : nil
-            } else {
-                syncStatusSummary = "SYNCED · " + parts.joined(separator: " · ")
-            }
-
-            let quota = try await Task.detached {
-                try await repo.remainingFitQuota(todayISO: CorosMCPClient.utcTodayISO())
-            }.value
-            self.remainingFitQuota = quota
-
-            let lastEpoch = try await Task.detached {
-                (try await repo.getSyncStateText(key: SyncCoordinator.lastMcpSyncKey)).flatMap(Int64.init)
-            }.value
-            self.lastSyncDateText = Self.formatLastSyncEpoch(lastEpoch)
-
-            if let tm = tokenManager {
-                self.oauthAuthState = await tm.authState
-            }
-
-            let hasNewData = outcome.hkSleepBlocksUpserted > 0
-                || outcome.hkHeartRateUpserted > 0
-                || outcome.mcpHRVUpserted > 0
-                || outcome.mcpStressUpserted > 0
-                || outcome.mcpWorkoutsIngested > 0
-            if hasNewData || outcome.status == .completed {
-                await reloadAfterSync()
-            }
+            await applySyncOutcome(outcome, showWarnings: true)
         } catch {
             self.syncBannerError = error.localizedDescription
             if let tm = tokenManager {
@@ -725,6 +808,54 @@ public final class AppStore: TrainingDataProviding {
             }
         }
         isSyncing = false
+    }
+
+    private func applySyncOutcome(_ outcome: SyncOutcome, showWarnings: Bool) async {
+        guard let repo = repository else { return }
+
+        if showWarnings && !outcome.warnings.isEmpty {
+            syncBannerError = outcome.warnings.prefix(3).joined(separator: "\n")
+        }
+
+        var parts: [String] = []
+        if outcome.mcpHRVUpserted > 0 { parts.append("\(outcome.mcpHRVUpserted) HRV") }
+        if outcome.mcpStressUpserted > 0 { parts.append("\(outcome.mcpStressUpserted) STRESS") }
+        if outcome.hkSleepBlocksUpserted > 0 { parts.append("\(outcome.hkSleepBlocksUpserted) SLEEP") }
+        if outcome.hkHeartRateUpserted > 0 { parts.append("\(outcome.hkHeartRateUpserted) HR") }
+        if outcome.mcpWorkoutsIngested > 0 { parts.append("\(outcome.mcpWorkoutsIngested) FIT") }
+        if parts.isEmpty {
+            if showWarnings {
+                syncStatusSummary = outcome.warnings.isEmpty ? "SYNCED · UP TO DATE" : nil
+            }
+        } else {
+            syncStatusSummary = "SYNCED · " + parts.joined(separator: " · ")
+        }
+
+        if let quota = try? await Task.detached(operation: {
+            try await repo.remainingFitQuota(todayISO: CorosMCPClient.utcTodayISO())
+        }).value {
+            self.remainingFitQuota = quota
+        }
+
+        if let lastEpoch = try? await Task.detached(operation: {
+            (try await repo.getSyncStateText(key: SyncCoordinator.lastMcpSyncKey)).flatMap(Int64.init)
+        }).value {
+            self.lastSyncEpoch = lastEpoch
+            self.lastSyncDateText = Self.formatLastSyncEpoch(lastEpoch)
+        }
+
+        if let tm = tokenManager {
+            self.oauthAuthState = await tm.authState
+        }
+
+        let hasNewData = outcome.hkSleepBlocksUpserted > 0
+            || outcome.hkHeartRateUpserted > 0
+            || outcome.mcpHRVUpserted > 0
+            || outcome.mcpStressUpserted > 0
+            || outcome.mcpWorkoutsIngested > 0
+        if hasNewData || (showWarnings && outcome.status == .completed) {
+            await reloadAfterSync()
+        }
     }
 
     /// 1-tap Apple Health + COROS refresh wired directly from the Seesaw HR-waiting banner.
@@ -735,13 +866,16 @@ public final class AppStore: TrainingDataProviding {
         await triggerManualSync()
     }
 
+    /// Handles one-shot `BGAppRefreshTask` retries scheduled when Apple Health delivered
+    /// new sleep or workout data before COROS Cloud finished processing HRV or the .FIT file.
     public func runBackgroundRefresh() async -> Bool {
-        if !hasBooted {
-            await bootIfNeeded()
-        }
+        await bootIfNeeded()
         guard let coord = syncCoordinator else { return false }
         do {
-            _ = try await coord.runCoalescedSync(trigger: .backgroundRefresh)
+            let outcome = try await Task.detached(priority: .utility) {
+                try await coord.runCoalescedSync(trigger: .backgroundRefresh)
+            }.value
+            await applySyncOutcome(outcome, showWarnings: false)
             return true
         } catch {
             return false

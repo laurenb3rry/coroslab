@@ -9,6 +9,7 @@ public struct HealthKitDeltaBatch: Sendable, Equatable {
     public let sleepBlocks: [SleepStageBlockRecord]
     public let heartRateSamples: [IntradayHRSample]
     public let newWorkoutCount: Int
+    public let latestWorkoutEndEpoch: Int64?
     public let sleepAnchorData: Data?
     public let heartRateAnchorData: Data?
     public let workoutAnchorData: Data?
@@ -18,6 +19,7 @@ public struct HealthKitDeltaBatch: Sendable, Equatable {
         sleepBlocks: [SleepStageBlockRecord] = [],
         heartRateSamples: [IntradayHRSample] = [],
         newWorkoutCount: Int = 0,
+        latestWorkoutEndEpoch: Int64? = nil,
         sleepAnchorData: Data? = nil,
         heartRateAnchorData: Data? = nil,
         workoutAnchorData: Data? = nil,
@@ -26,6 +28,7 @@ public struct HealthKitDeltaBatch: Sendable, Equatable {
         self.sleepBlocks = sleepBlocks
         self.heartRateSamples = heartRateSamples
         self.newWorkoutCount = newWorkoutCount
+        self.latestWorkoutEndEpoch = latestWorkoutEndEpoch
         self.sleepAnchorData = sleepAnchorData
         self.heartRateAnchorData = heartRateAnchorData
         self.workoutAnchorData = workoutAnchorData
@@ -158,30 +161,54 @@ public final class HealthKitManager: HealthKitDeltaProvider, @unchecked Sendable
         HKHealthStore.isHealthDataAvailable()
     }
 
+    private static var readTypes: Set<HKObjectType> {
+        var types: Set<HKObjectType> = [HKObjectType.workoutType()]
+        if let sleep = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) {
+            types.insert(sleep)
+        }
+        if let hr = HKObjectType.quantityType(forIdentifier: .heartRate) {
+            types.insert(hr)
+        }
+        if let rhr = HKObjectType.quantityType(forIdentifier: .restingHeartRate) {
+            types.insert(rhr)
+        }
+        return types
+    }
+
+    /// Returns `true` when iOS reports `.unnecessary` for our required read types — meaning
+    /// the user has already completed the Apple Health authorization prompt and iOS has
+    /// permanently stored their permission decision across app launches.
+    public func hasCompletedAuthorizationRequest() async -> Bool {
+        guard HKHealthStore.isHealthDataAvailable() else { return false }
+        do {
+            let status = try await store.statusForAuthorizationRequest(toShare: [], read: Self.readTypes)
+            return status == .unnecessary
+        } catch {
+            return false
+        }
+    }
+
+    public var hasActiveObservers: Bool {
+        lock.withLock { !activeObserverQueries.isEmpty }
+    }
+
     public func requestAuthorization() async throws {
         guard HKHealthStore.isHealthDataAvailable() else {
             throw HealthKitManagerError.healthDataUnavailable
         }
-        var readTypes: Set<HKObjectType> = [HKObjectType.workoutType()]
-        if let sleep = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) {
-            readTypes.insert(sleep)
-        }
-        if let hr = HKObjectType.quantityType(forIdentifier: .heartRate) {
-            readTypes.insert(hr)
-        }
-        if let rhr = HKObjectType.quantityType(forIdentifier: .restingHeartRate) {
-            readTypes.insert(rhr)
-        }
-        try await store.requestAuthorization(toShare: [], read: readTypes)
+        try await store.requestAuthorization(toShare: [], read: Self.readTypes)
     }
 
     /// Registers `HKObserverQuery` + immediate background delivery for sleep, workouts, and HR.
+    /// Idempotent: stops any previously registered observer queries before executing fresh ones
+    /// so repeated calls on boot or manual re-registration never leak duplicate observers.
     public func registerBackgroundObservers(
         onTrigger: @escaping @Sendable (HealthKitObserverKind, @escaping @Sendable () -> Void) -> Void
     ) async throws {
         guard HKHealthStore.isHealthDataAvailable() else {
             throw HealthKitManagerError.healthDataUnavailable
         }
+        stopObservers()
         let targets: [(HKSampleType, HealthKitObserverKind)] = [
             HKObjectType.categoryType(forIdentifier: .sleepAnalysis).map { ($0, .sleepAnalysis) },
             HKObjectType.quantityType(forIdentifier: .heartRate).map { ($0, .heartRate) },
@@ -298,6 +325,7 @@ public final class HealthKitManager: HealthKitDeltaProvider, @unchecked Sendable
         }
 
         var workoutCount = 0
+        var latestWorkoutEndEpoch: Int64?
         var newWorkoutAnchorData = workoutAnchorData
         do {
             let (sources, srcWarn) = try await resolveCorosSources(for: workoutType)
@@ -311,6 +339,9 @@ public final class HealthKitManager: HealthKitDeltaProvider, @unchecked Sendable
                 )
                 newWorkoutAnchorData = archiveAnchor(anchor)
                 workoutCount = samples.count
+                latestWorkoutEndEpoch = samples
+                    .map { Int64($0.endDate.timeIntervalSince1970.rounded()) }
+                    .max()
             }
         }
 
@@ -318,6 +349,7 @@ public final class HealthKitManager: HealthKitDeltaProvider, @unchecked Sendable
             sleepBlocks: sleepBlocks,
             heartRateSamples: hrSamples,
             newWorkoutCount: workoutCount,
+            latestWorkoutEndEpoch: latestWorkoutEndEpoch,
             sleepAnchorData: newSleepAnchorData,
             heartRateAnchorData: newHRAnchorData,
             workoutAnchorData: newWorkoutAnchorData,

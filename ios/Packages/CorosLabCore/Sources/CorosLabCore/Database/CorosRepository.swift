@@ -1398,6 +1398,17 @@ public final class CorosRepository: Sendable {
         }
     }
 
+    public func hasWorkout(endingNearEpoch epoch: Int64, toleranceSeconds: Int64 = 300) async throws -> Bool {
+        try await dbManager.read { db in
+            let exists = try Int.fetchOne(
+                db,
+                sql: "SELECT 1 FROM workouts WHERE ABS(end_utc - ?) <= ? LIMIT 1",
+                arguments: [epoch, toleranceSeconds]
+            )
+            return exists != nil
+        }
+    }
+
     public func fetchWorkouts(subSport: String? = nil, limit: Int? = nil) async throws -> [WorkoutSummaryRow] {
         try await dbManager.read { db in
             var sql = Self.workoutSummarySelectSQL

@@ -13,6 +13,7 @@ public enum SyncTrigger: String, Codable, Sendable, CaseIterable {
     case workoutObserver = "workout_observer"
     case heartRateObserver = "hr_observer"
     case backgroundRefresh = "bg_app_refresh"
+    case foregroundAuto = "foreground_auto"
     case foregroundManual = "foreground_manual"
     case protectedDataAvailable = "protected_data_available"
 }
@@ -265,6 +266,7 @@ public actor SyncCoordinator {
         var hkSleepCount = 0
         var hkHRCount = 0
         var hkWorkoutCount = 0
+        var hkLatestWorkoutEndEpoch: Int64?
         var hkTouchedBioDates: Set<String> = []
 
         // PHASE 1: HealthKit Anchored Delta Pull
@@ -294,6 +296,7 @@ public actor SyncCoordinator {
                 }
             }
             hkWorkoutCount = delta.newWorkoutCount
+            hkLatestWorkoutEndEpoch = delta.latestWorkoutEndEpoch
 
             // Persist new HKQueryAnchors ONLY AFTER SQLite upserts succeed!
             if let a = delta.sleepAnchorData {
@@ -331,6 +334,18 @@ public actor SyncCoordinator {
         var mcpWindowDates: [String] = []
 
         if let mcp = mcpClient {
+            let isObserverWake = (trigger == .sleepObserver || trigger == .workoutObserver || trigger == .heartRateObserver)
+            let hasNewHkCorosData = (hkSleepCount > 0 || hkHRCount > 0 || hkWorkoutCount > 0)
+            var skipRedundantObserverMcp = false
+            if isObserverWake && !hasNewHkCorosData {
+                if let lastStr = try? await repository.getSyncStateText(key: Self.lastMcpSyncKey),
+                   let lastEpoch = TimeInterval(lastStr),
+                   nowProvider().timeIntervalSince1970 - lastEpoch < 10 * 60 {
+                    skipRedundantObserverMcp = true
+                }
+            }
+
+            if !skipRedundantObserverMcp {
             let (startISO, endISO) = await computeDirtyDateWindow(trigger: trigger)
             mcpWindowDates = Self.enumerateISODates(from: startISO, to: endISO)
             var anyStreamSucceeded = false
@@ -452,6 +467,7 @@ public actor SyncCoordinator {
             // 6. Activities & Missing 1-Hz .FIT Downloads
             let shouldCheckWorkouts = (trigger == .workoutObserver)
                 || (trigger == .foregroundManual)
+                || (trigger == .foregroundAuto)
                 || (trigger == .backgroundRefresh)
                 || (hkWorkoutCount > 0)
 
@@ -507,11 +523,12 @@ public actor SyncCoordinator {
                 let nowEpoch = Int64(nowProvider().timeIntervalSince1970)
                 try await repository.setSyncState(key: Self.lastMcpSyncKey, text: String(nowEpoch), nowEpoch: nowEpoch)
             }
+            }
         }
 
         // PHASE 3: On-Device Gold Recomputation & Partial-Sync Race Detection
         var touchedSet = hkTouchedBioDates.union(mcpSyncedHrvDates)
-        if mcpSucceeded && (trigger == .foregroundManual || mcpStressCount > 0 || mcpHrvCount > 0) {
+        if mcpSucceeded && (trigger == .foregroundManual || mcpStressCount > 0 || mcpHrvCount > 0 || mcpWorkoutsIngested > 0) {
             touchedSet.formUnion(mcpWindowDates)
         }
         let allTouchedBioDates = Array(touchedSet).filter { $0 > PersonalProfileStore.current.seedCutoffBioDate }.sorted()
@@ -535,10 +552,28 @@ public actor SyncCoordinator {
             }
         }
 
-        if !partialDates.isEmpty {
+        // Detect workout cloud-race: Apple Health reported a recent COROS workout whose .FIT
+        // has not landed in SQLite via COROS Cloud MCP yet.
+        var workoutPendingCloud = false
+        if hkWorkoutCount > 0 && mcpWorkoutsIngested == 0 {
+            if let latestEnd = hkLatestWorkoutEndEpoch {
+                let ageSec = nowProvider().timeIntervalSince1970 - Double(latestEnd)
+                if ageSec >= -300 && ageSec <= 12 * 3600 {
+                    let alreadyIngested = (try? await repository.hasWorkout(endingNearEpoch: latestEnd, toleranceSeconds: 300)) ?? false
+                    if !alreadyIngested {
+                        workoutPendingCloud = true
+                    }
+                }
+            } else if !mcpSucceeded {
+                workoutPendingCloud = true
+            }
+        }
+
+        if !partialDates.isEmpty || workoutPendingCloud {
+            let retryDelaySeconds: TimeInterval = !partialDates.isEmpty ? (15 * 60) : (10 * 60)
             try? bgScheduler.scheduleRefresh(
                 identifier: Self.bgAppRefreshTaskIdentifier,
-                earliestDelaySeconds: 15 * 60
+                earliestDelaySeconds: retryDelaySeconds
             )
             return SyncOutcome(
                 trigger: trigger,

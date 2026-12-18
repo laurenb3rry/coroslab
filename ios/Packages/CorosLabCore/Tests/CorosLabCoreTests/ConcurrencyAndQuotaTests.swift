@@ -431,6 +431,63 @@ final class ConcurrencyAndQuotaTests: XCTestCase {
         XCTAssertEqual(savedAnchor, Data("anchor-v1".utf8))
     }
 
+    func testWorkoutCloudRaceSchedulesOneShotTenMinuteRetryOnlyWhenMissingInSQLite() async throws {
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("coroslab-workout-race-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        let dbManager = try DatabaseManager(path: tmpDir.appendingPathComponent("race.sqlite").path)
+        try await dbManager.write { db in
+            try db.execute(sql: """
+            CREATE TABLE sync_state (
+              key TEXT PRIMARY KEY NOT NULL,
+              value_text TEXT,
+              value_blob BLOB,
+              updated_at_epoch INTEGER NOT NULL
+            );
+            CREATE TABLE workouts (
+              workout_id TEXT PRIMARY KEY NOT NULL,
+              start_utc INTEGER,
+              end_utc INTEGER
+            );
+            """)
+        }
+        let repo = CorosRepository(databaseManager: dbManager)
+        let scheduler = MockBackgroundRefreshScheduler()
+        let workoutEndEpoch: Int64 = 1_797_600_000
+        let fixedNow = Date(timeIntervalSince1970: Double(workoutEndEpoch + 120)) // 2 min after workout ended
+
+        let hkWorkoutBatch = HealthKitDeltaBatch(
+            newWorkoutCount: 1,
+            latestWorkoutEndEpoch: workoutEndEpoch
+        )
+        let coord = SyncCoordinator(
+            repository: repo,
+            healthKitProvider: MockHealthKitProvider(batch: hkWorkoutBatch),
+            mcpClient: nil,
+            bgScheduler: scheduler,
+            nowProvider: { fixedNow }
+        )
+
+        // 1. Recent HK workout not yet in SQLite -> schedules one-shot +10 min BGAppRefreshTask retry!
+        let raceOutcome = try await coord.runCoalescedSync(trigger: .workoutObserver)
+        XCTAssertEqual(raceOutcome.status, .partialHkOnly)
+        XCTAssertEqual(scheduler.scheduled.count, 1)
+        XCTAssertEqual(scheduler.scheduled[0].1, 10 * 60, accuracy: 0.1)
+
+        // 2. Once the workout exists in SQLite (matching end_utc within 5 min) -> NO retry scheduled!
+        try await dbManager.write { db in
+            try db.execute(
+                sql: "INSERT INTO workouts (workout_id, start_utc, end_utc) VALUES ('w_today', ?, ?)",
+                arguments: [workoutEndEpoch - 3600, workoutEndEpoch - 5]
+            )
+        }
+        let cleanOutcome = try await coord.runCoalescedSync(trigger: .workoutObserver)
+        XCTAssertEqual(cleanOutcome.status, .completed)
+        XCTAssertEqual(scheduler.scheduled.count, 1, "Already-ingested workout must NOT schedule another background retry")
+    }
+
     /// (d) `Double.finiteOrNil` sanitizes `NaN` and `±Inf`.
     func testDoubleFiniteOrNilSanitization() {
         XCTAssertNil(Double.nan.finiteOrNil)

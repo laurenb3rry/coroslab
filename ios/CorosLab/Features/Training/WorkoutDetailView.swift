@@ -9,6 +9,7 @@ private struct PreparedWorkoutDetail: Sendable {
     let waveSeries: WorkoutWaveSeries
     let drift: CardiacDriftCurveResult?
     let biomech: RunningBiomechanicsResult?
+    let stopMicrostructure: RunningStopMicrostructureResult?
     let baySwim: BaySwimMetricsResult?
     let cyclingRecovery: CyclingRecoveryResult?
     let brief: WorkoutPhysiologyBrief
@@ -28,6 +29,7 @@ private struct PreparedWorkoutDetail: Sendable {
 
         let drift: CardiacDriftCurveResult?
         let biomech: RunningBiomechanicsResult?
+        let stopMicrostructure: RunningStopMicrostructureResult?
         let baySwim: BaySwimMetricsResult?
         if let tel = record.telemetry1Hz, tel.count > 0 {
             drift = ActivityAnalyticsEngine.computeCardiacDriftCurve(telemetry: tel, subSport: subType)
@@ -35,6 +37,15 @@ private struct PreparedWorkoutDetail: Sendable {
                 biomech = ActivityAnalyticsEngine.computeRunningBiomechanics(telemetry: tel, subSport: subType)
             } else {
                 biomech = nil
+            }
+            if BodyReviewEligibility.isRunningWorkout(sport: summary.sport, subSport: summary.subSport) {
+                stopMicrostructure = RunningStopMicrostructureEngine.analyze(
+                    telemetry: tel,
+                    subSport: subType,
+                    elapsedSec: summary.elapsedSec
+                )
+            } else {
+                stopMicrostructure = nil
             }
             if subType == .openWaterSwim {
                 baySwim = ActivityAnalyticsEngine.computeBaySwimMetrics(
@@ -48,6 +59,7 @@ private struct PreparedWorkoutDetail: Sendable {
         } else {
             drift = nil
             biomech = nil
+            stopMicrostructure = nil
             baySwim = nil
         }
 
@@ -94,6 +106,7 @@ private struct PreparedWorkoutDetail: Sendable {
             waveSeries: waveSeries,
             drift: drift,
             biomech: biomech,
+            stopMicrostructure: stopMicrostructure,
             baySwim: baySwim,
             cyclingRecovery: cyclingRecovery,
             brief: brief
@@ -106,19 +119,32 @@ private struct PreparedWorkoutDetail: Sendable {
 public struct WorkoutDetailView: View {
     public let workoutId: String
     public let store: any TrainingDataProviding
+    public let bodyReviewEligibility: WorkoutBodyReviewBadgeState
+    public let bodyReviewRecord: BodyReviewRecord?
+    public let onOpenBodyReview: (() -> Void)?
+    public let onInspectionPrepared: ((WorkoutInspectionRecord, RunningStopMicrostructureResult?) -> Void)?
     public let onBack: () -> Void
 
     @State private var detail: PreparedWorkoutDetail? = nil
+    @State private var expertReport: WorkoutExpertReport? = nil
     @State private var isLoadingDetail: Bool = true
     @State private var loadFailed: Bool = false
 
     public init(
         workoutId: String,
         store: any TrainingDataProviding,
+        bodyReviewEligibility: WorkoutBodyReviewBadgeState = .ineligible,
+        bodyReviewRecord: BodyReviewRecord? = nil,
+        onOpenBodyReview: (() -> Void)? = nil,
+        onInspectionPrepared: ((WorkoutInspectionRecord, RunningStopMicrostructureResult?) -> Void)? = nil,
         onBack: @escaping () -> Void
     ) {
         self.workoutId = workoutId
         self.store = store
+        self.bodyReviewEligibility = bodyReviewEligibility
+        self.bodyReviewRecord = bodyReviewRecord
+        self.onOpenBodyReview = onOpenBodyReview
+        self.onInspectionPrepared = onInspectionPrepared
         self.onBack = onBack
     }
 
@@ -147,6 +173,7 @@ public struct WorkoutDetailView: View {
                             subSport: prepared.record.summary.subSport
                         )
                         .frame(height: 224)
+                        .workoutFlowSwipeExcluded()
                         .padding(.top, 4)
 
                         // 2. Centered boxless 2x2 core metrics
@@ -164,10 +191,44 @@ public struct WorkoutDetailView: View {
                             fallbackDecouplingPct: prepared.record.summary.aerobicDecouplingPct,
                             fallbackGctDriftPct: prepared.record.summary.gctDriftPct ?? prepared.record.summary.stanceTimeDriftPct
                         )
+                        .workoutFlowSwipeExcluded()
                         .padding(.horizontal, 20)
                         .padding(.top, 18)
 
-                        // 4. Directly below wave: WHAT THIS SESSION MEANT (Prior Sleep + Tonight's Sleep)
+                        // 3b. Integrated Sports Doctor Block (shown automatically when Body Review is completed)
+                        if let diag = bodyReviewRecord?.doctorDiagnosis {
+                            HairlineDivider()
+                                .padding(.horizontal, 20)
+                                .padding(.top, 18)
+
+                            integratedSportsDoctorSection(diagnosis: diag)
+                                .padding(.horizontal, 20)
+                                .padding(.top, 16)
+                        }
+
+                        // 4. Inter-Expert Council Coaching Readout (Sport Expert + Sleep Expert + Personal Twin)
+                        if let report = expertReport {
+                            HairlineDivider()
+                                .padding(.horizontal, 20)
+                                .padding(.top, 18)
+
+                            interExpertCouncilSection(report: report)
+                                .padding(.horizontal, 20)
+                                .padding(.top, 16)
+                        }
+
+                        // 4b. Running Stop & Pause Microstructure (<=30s red lights vs >30s walk breaks & resets)
+                        if let stops = expertReport?.stopMicrostructure ?? prepared.stopMicrostructure {
+                            HairlineDivider()
+                                .padding(.horizontal, 20)
+                                .padding(.top, 18)
+
+                            stopMicrostructureSection(stops: stops, subSport: prepared.record.summary.subSport)
+                                .padding(.horizontal, 20)
+                                .padding(.top, 16)
+                        }
+
+                        // 5. Directly below: WHAT THIS SESSION MEANT (Prior Sleep + Tonight's Sleep)
                         HairlineDivider()
                             .padding(.horizontal, 20)
                             .padding(.top, 18)
@@ -233,8 +294,387 @@ public struct WorkoutDetailView: View {
             if !Task.isCancelled {
                 detail = computed
                 isLoadingDetail = false
+                onInspectionPrepared?(computed.record, computed.stopMicrostructure)
+                expertReport = await store.evaluateWorkoutCouncil(
+                    record: computed.record,
+                    bodyReview: bodyReviewRecord,
+                    stopMicrostructure: computed.stopMicrostructure
+                )
             }
         }
+        .onChange(of: bodyReviewRecord) { _, _ in
+            guard let prepared = detail else { return }
+            Task {
+                let updated = await store.evaluateWorkoutCouncil(
+                    record: prepared.record,
+                    bodyReview: bodyReviewRecord,
+                    stopMicrostructure: prepared.stopMicrostructure
+                )
+                if !Task.isCancelled {
+                    expertReport = updated
+                }
+            }
+        }
+    }
+
+    // MARK: - Inter-Expert Council Coaching Section
+
+    private func interExpertCouncilSection(report: WorkoutExpertReport) -> some View {
+        let lead = report.leadExpert
+        let leadAccent = CorosColors.accent(for: lead.tone)
+        let conf = report.conference
+
+        return VStack(alignment: .leading, spacing: 14) {
+            // Lead Sport Expert Header + ML Score
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(alignment: .center, spacing: 8) {
+                    Text(lead.title)
+                        .font(CorosFonts.microAxis)
+                        .tracking(1.3)
+                        .foregroundStyle(leadAccent)
+
+                    if lead.usedOnlineAdaptation {
+                        Text("ADAPTIVE")
+                            .font(.system(size: 8.0, weight: .medium, design: .monospaced))
+                            .tracking(0.8)
+                            .foregroundStyle(CorosColors.mutedLabel)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .overlay(Capsule().stroke(CorosColors.hairline, lineWidth: 0.6))
+                    }
+
+                    Spacer(minLength: 6)
+
+                    if let scoreLabel = lead.primaryScoreLabel, !scoreLabel.isEmpty {
+                        Text(scoreLabel.uppercased())
+                            .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(leadAccent)
+                    } else if let score = lead.primaryScore {
+                        Text("\(Int(score.rounded())) / 100")
+                            .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(leadAccent)
+                    }
+                }
+
+                Text(conf.consensusHeadline)
+                    .font(.system(size: 15.5, weight: .semibold, design: .default))
+                    .foregroundStyle(CorosColors.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Text(lead.coachSummary)
+                    .font(CorosFonts.bodySecondary)
+                    .foregroundStyle(CorosColors.primaryText.opacity(0.90))
+                    .lineSpacing(2.5)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                // Top ML Drivers Strip
+                if !lead.topDrivers.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(lead.topDrivers.prefix(3)) { driver in
+                                let dColor = CorosColors.accent(for: driver.tone)
+                                HStack(spacing: 4.5) {
+                                    Circle().fill(dColor).frame(width: 5, height: 5)
+                                    Text(driver.label)
+                                        .font(.system(size: 10.5, weight: .regular, design: .default))
+                                        .foregroundStyle(CorosColors.secondaryText)
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .overlay(Capsule().stroke(CorosColors.hairline, lineWidth: 0.7))
+                            }
+                        }
+                    }
+                    .workoutFlowSwipeExcluded()
+                    .padding(.top, 2)
+                }
+            }
+
+            // What's Improving + Next-Session Target
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
+                    Rectangle().fill(CorosColors.mint.opacity(0.75)).frame(width: 1.5)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("WHAT'S IMPROVING")
+                            .font(CorosFonts.microAxis)
+                            .tracking(1.1)
+                            .foregroundStyle(CorosColors.mint)
+                        Text(report.whatsImproving)
+                            .font(CorosFonts.bodySecondary)
+                            .foregroundStyle(CorosColors.secondaryText)
+                            .lineSpacing(2.2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
+                HStack(alignment: .top, spacing: 10) {
+                    Rectangle().fill(leadAccent.opacity(0.85)).frame(width: 1.5)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("NEXT SESSION TARGET")
+                            .font(CorosFonts.microAxis)
+                            .tracking(1.1)
+                            .foregroundStyle(leadAccent)
+                        Text(report.nextSessionTarget)
+                            .font(CorosFonts.bodySecondary)
+                            .foregroundStyle(CorosColors.primaryText.opacity(0.92))
+                            .lineSpacing(2.2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+
+            // Inter-Expert Conference Notes (Sleep Expert + Athlete Twin)
+            VStack(alignment: .leading, spacing: 9) {
+                Text("EXPERT CONFERENCE")
+                    .font(CorosFonts.microAxis)
+                    .tracking(1.2)
+                    .foregroundStyle(CorosColors.mutedLabel)
+
+                conferenceNoteRow(
+                    title: report.sleepExpertBrief.title,
+                    accent: CorosColors.deepBlue,
+                    note: conf.sleepExpertNote
+                )
+
+                conferenceNoteRow(
+                    title: report.athleteTwinBrief.title,
+                    accent: CorosColors.bayCyan,
+                    note: conf.athleteTwinNote
+                )
+            }
+            .padding(.top, 2)
+        }
+        .accessibilityIdentifier("workout_detail_expert_council")
+    }
+
+    private func conferenceNoteRow(title: String, accent: Color, note: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Circle()
+                .fill(accent)
+                .frame(width: 5.5, height: 5.5)
+                .padding(.top, 5)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title.uppercased())
+                    .font(.system(size: 9.0, weight: .semibold, design: .monospaced))
+                    .tracking(0.9)
+                    .foregroundStyle(accent)
+                Text(note)
+                    .font(CorosFonts.bodySecondary)
+                    .foregroundStyle(CorosColors.secondaryText)
+                    .lineSpacing(2.2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    // MARK: - Running Stop & Pause Microstructure Breakdown
+
+    private func stopMicrostructureSection(stops: RunningStopMicrostructureResult, subSport: String) -> some View {
+        let patternColor = CorosColors.accent(for: stops.fatigueClassification.tone)
+        let isTrack = (subSport == "track_run")
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Text("STOP & PAUSE MICROSTRUCTURE")
+                    .font(CorosFonts.microAxis)
+                    .tracking(1.2)
+                    .foregroundStyle(CorosColors.primaryText)
+
+                Spacer(minLength: 6)
+
+                Text(stops.fatigueClassification.displayLabel)
+                    .font(.system(size: 8.8, weight: .semibold, design: .monospaced))
+                    .tracking(0.7)
+                    .foregroundStyle(patternColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+
+            // Compact 4-column boxless readout (<=30s traffic vs >30s breaks vs stopped time vs HRR30)
+            HStack(spacing: 8) {
+                if isTrack {
+                    stopMetricCell(value: "\(stops.trackRestCount)", label: "TRACK RESTS", color: CorosColors.primaryText)
+                } else {
+                    stopMetricCell(value: "\(stops.shortStopCount)", label: "<=30S STOPS", color: CorosColors.secondaryText)
+                    stopMetricCell(value: "\(stops.longBreakCount)", label: ">30S BREAKS", color: stops.longBreakCount > 0 ? CorosColors.amber : CorosColors.mint)
+                }
+
+                stopMetricCell(
+                    value: formatStoppedDuration(stops.totalStoppedSec),
+                    label: String(format: "PAUSED %.0f%%", stops.stoppedPctOfElapsed),
+                    color: CorosColors.primaryText
+                )
+
+                if let hrr30 = stops.meanHrr30Bpm {
+                    stopMetricCell(
+                        value: String(format: "-%.0f", abs(hrr30)),
+                        label: "HRR 30S BPM",
+                        color: CorosColors.mint
+                    )
+                } else if let firstMi = stops.firstStopDistanceMi {
+                    stopMetricCell(
+                        value: String(format: "%.1f MI", firstMi),
+                        label: "FIRST STOP",
+                        color: CorosColors.secondaryText
+                    )
+                } else {
+                    stopMetricCell(value: "0", label: "BREAKS", color: CorosColors.mint)
+                }
+            }
+
+            // Pre/Post-Stop Mechanics & Efficiency Reset Tags (when available)
+            let resetTags = buildStopResetTags(stops)
+            if !resetTags.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        ForEach(resetTags, id: \.label) { tag in
+                            HStack(spacing: 4) {
+                                Text(tag.label)
+                                    .foregroundStyle(CorosColors.mutedLabel)
+                                Text(tag.value)
+                                    .foregroundStyle(tag.color)
+                            }
+                            .font(.system(size: 9.2, weight: .medium, design: .monospaced))
+                            .monospacedDigit()
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .overlay(Capsule().stroke(CorosColors.hairline, lineWidth: 0.7))
+                        }
+                    }
+                }
+                .workoutFlowSwipeExcluded()
+            }
+
+            Text(stops.coachTakeaway)
+                .font(CorosFonts.bodySecondary)
+                .foregroundStyle(CorosColors.secondaryText)
+                .lineSpacing(2.4)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityIdentifier("workout_detail_stop_microstructure")
+    }
+
+    private func stopMetricCell(value: String, label: String, color: Color) -> some View {
+        VStack(spacing: 3) {
+            Text(value)
+                .font(.system(size: 16, weight: .medium, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Text(label)
+                .font(.system(size: 8.5, weight: .regular, design: .monospaced))
+                .tracking(0.6)
+                .foregroundStyle(CorosColors.mutedLabel)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private struct StopResetTag {
+        let label: String
+        let value: String
+        let color: Color
+    }
+
+    private func buildStopResetTags(_ stops: RunningStopMicrostructureResult) -> [StopResetTag] {
+        var tags: [StopResetTag] = []
+        if let gctDelta = stops.meanPostStopGctDeltaMs {
+            let sign = gctDelta > 0 ? "+" : ""
+            tags.append(StopResetTag(
+                label: "POST-STOP STEP",
+                value: String(format: "%@%.1fMS", sign, gctDelta),
+                color: gctDelta <= 0 ? CorosColors.mint : CorosColors.amber
+            ))
+        }
+        if let efDelta = stops.meanPostStopEfDeltaPct {
+            let sign = efDelta > 0 ? "+" : ""
+            tags.append(StopResetTag(
+                label: "PACE/HR RESET",
+                value: String(format: "%@%.1f%%", sign, efDelta),
+                color: efDelta >= 0 ? CorosColors.mint : CorosColors.amber
+            ))
+        }
+        if let boutDrift = stops.withinBoutEfDriftPct {
+            let sign = boutDrift > 0 ? "+" : ""
+            tags.append(StopResetTag(
+                label: "IN-BOUT DRIFT",
+                value: String(format: "%@%.1f%%", sign, boutDrift),
+                color: boutDrift > 6.0 ? CorosColors.coral : (boutDrift > 3.5 ? CorosColors.amber : CorosColors.mint)
+            ))
+        }
+        if let longestMi = stops.longestContinuousBoutMi, longestMi > 0.1 {
+            tags.append(StopResetTag(
+                label: "LONGEST BOUT",
+                value: String(format: "%.2f MI", longestMi),
+                color: CorosColors.secondaryText
+            ))
+        }
+        return tags
+    }
+
+    private func formatStoppedDuration(_ sec: Double) -> String {
+        let total = max(0, Int(sec.rounded()))
+        if total == 0 { return "0S" }
+        let m = total / 60
+        let s = total % 60
+        if m == 0 { return "\(s)S" }
+        return String(format: "%dM %02dS", m, s)
+    }
+
+    // MARK: - Integrated Sports Doctor Block (Appears Live Once Body Review Completes)
+
+    private func integratedSportsDoctorSection(diagnosis diag: SportsDoctorDiagnosis) -> some View {
+        let riskColor = CorosColors.accent(for: diag.overallRiskTier.accentTone)
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 7) {
+                Circle()
+                    .fill(riskColor)
+                    .frame(width: 6.5, height: 6.5)
+                    .shadow(color: riskColor.opacity(0.6), radius: 4)
+
+                Text("SPORTS DOCTOR · \(diag.overallRiskTier.badgeLabel)")
+                    .font(CorosFonts.microAxis)
+                    .tracking(1.2)
+                    .foregroundStyle(riskColor)
+
+                Spacer(minLength: 8)
+
+                if let openMap = onOpenBodyReview {
+                    Button {
+                        CorosHaptics.light()
+                        openMap()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text("BODY MAP")
+                                .font(CorosFonts.microAxis)
+                                .tracking(1.0)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9.5, weight: .semibold))
+                        }
+                        .foregroundStyle(CorosColors.primaryText)
+                        .contentShape(Rectangle())
+                        .padding(.vertical, 3)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("workout_detail_open_body_map_inline")
+                }
+            }
+
+            Text(diag.headline)
+                .font(.system(size: 14.5, weight: .semibold, design: .default))
+                .foregroundStyle(CorosColors.primaryText)
+
+            Text(diag.expertIntegrationSentence)
+                .font(CorosFonts.bodySecondary)
+                .foregroundStyle(CorosColors.secondaryText)
+                .lineSpacing(2.4)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityIdentifier("workout_detail_sports_doctor_block")
     }
 
     // MARK: - Below-Wave Module 1: What This Session Meant
@@ -421,7 +861,37 @@ public struct WorkoutDetailView: View {
 
                 Spacer(minLength: 8)
 
-                if let iso = summaryFallback?.localDate, !iso.isEmpty {
+                if bodyReviewEligibility != .ineligible, let openReview = onOpenBodyReview {
+                    let isDone = (bodyReviewEligibility == .completed)
+                    let dotColor = isDone ? CorosColors.mint : CorosColors.amber
+                    let labelText = isDone ? "BODY MAP" : "BODY REVIEW"
+                    Button {
+                        CorosHaptics.light()
+                        openReview()
+                    } label: {
+                        HStack(spacing: 5.5) {
+                            Circle()
+                                .fill(dotColor)
+                                .frame(width: 6, height: 6)
+                                .shadow(color: dotColor.opacity(0.55), radius: 3)
+                            Text(labelText)
+                                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                .tracking(1.0)
+                                .foregroundStyle(CorosColors.primaryText)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(dotColor)
+                        }
+                        .padding(.horizontal, 9.5)
+                        .padding(.vertical, 5)
+                        .overlay(
+                            Capsule()
+                                .stroke(dotColor.opacity(0.55), lineWidth: 0.75)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier(isDone ? "workout_detail_body_map_button" : "workout_detail_body_review_button")
+                } else if let iso = summaryFallback?.localDate, !iso.isEmpty {
                     Text(CorosFormat.shortMonthDay(iso))
                         .font(CorosFonts.headerIndex)
                         .tracking(1.0)

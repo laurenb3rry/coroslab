@@ -33,6 +33,8 @@ public struct LaunchArgumentsConfig: Sendable, Equatable {
     public var initialExpandNode: String?
     public var initialTrainingFilter: String?
     public var initialSimStress: Double?
+    public var initialBodyPage: String?
+    public var initialBodyPads: [String]
 
     public static func parse(from arguments: [String] = ProcessInfo.processInfo.arguments) -> LaunchArgumentsConfig {
         var cfg = LaunchArgumentsConfig(
@@ -46,7 +48,9 @@ public struct LaunchArgumentsConfig: Sendable, Equatable {
             initialExpandLens: nil,
             initialExpandNode: nil,
             initialTrainingFilter: nil,
-            initialSimStress: nil
+            initialSimStress: nil,
+            initialBodyPage: nil,
+            initialBodyPads: []
         )
 
         var idx = 0
@@ -99,6 +103,16 @@ public struct LaunchArgumentsConfig: Sendable, Equatable {
                     cfg.initialSimStress = num
                     idx += 1
                 }
+            case "--coros-body-page":
+                if let val = nextVal, !val.isEmpty {
+                    cfg.initialBodyPage = val.lowercased()
+                    idx += 1
+                }
+            case "--coros-body-pads":
+                if let val = nextVal, !val.isEmpty {
+                    cfg.initialBodyPads = val.split(separator: ",").map(String.init)
+                    idx += 1
+                }
             default:
                 break
             }
@@ -114,6 +128,8 @@ private struct BootPayload: Sendable {
     let registry: LockedModelRegistry
     let allNights: [DailyNightRow]
     let workouts: [WorkoutSummaryRow]
+    let mostRecentRunWorkoutId: String?
+    let reviewedWorkoutIds: Set<String>
     let portfolioSummary: PortfolioTrendsSummary
     let activeCyclingRecovery: CyclingRecoveryResult?
     let selectedBioDate: String
@@ -125,6 +141,7 @@ private struct BootPayload: Sendable {
     let defaultCounterfactual: CounterfactualRequest
     let counterfactualResponse: CounterfactualResponse?
     let causalSimulated: CausalGraphEvaluation?
+    let sleepExpertReport: SleepExpertReport?
     let remainingFitQuota: Int
     let lastSyncEpoch: Int64?
 }
@@ -139,6 +156,7 @@ private struct DateSelectionPayload: Sendable {
     let defaultCounterfactual: CounterfactualRequest
     let counterfactualResponse: CounterfactualResponse?
     let causalSimulated: CausalGraphEvaluation?
+    let sleepExpertReport: SleepExpertReport?
 }
 
 @MainActor
@@ -158,6 +176,8 @@ public final class AppStore: TrainingDataProviding {
     public var initialExpandLens: String?
     public var initialExpandNode: String?
     public var initialTrainingFilter: String?
+    public var initialBodyPage: String?
+    public var initialBodyPads: [String] = []
 
     // MARK: - Data State (Immutable Sendable Snapshots Published on MainActor)
 
@@ -173,8 +193,11 @@ public final class AppStore: TrainingDataProviding {
     public var pdlmoHistory: [(bioDate: String, pdlmoHr: Double?)] = []
 
     public var workouts: [WorkoutSummaryRow] = []
+    public var mostRecentRunWorkoutId: String? = nil
+    public var reviewedWorkoutIds: Set<String> = []
     public var portfolioSummary: PortfolioTrendsSummary?
     public var activeCyclingRecovery: CyclingRecoveryResult?
+    public var currentSleepExpertReport: SleepExpertReport? = nil
 
     public var causalGraphLive: CausalGraphEvaluation?
     public var causalGraphSimulated: CausalGraphEvaluation?
@@ -281,6 +304,8 @@ public final class AppStore: TrainingDataProviding {
         self.initialExpandLens = launchConfig.initialExpandLens
         self.initialExpandNode = launchConfig.initialExpandNode
         self.initialTrainingFilter = launchConfig.initialTrainingFilter
+        self.initialBodyPage = launchConfig.initialBodyPage
+        self.initialBodyPads = launchConfig.initialBodyPads
     }
 
     // MARK: - Boot & Database Unpack (Strictly Off MainActor)
@@ -318,6 +343,8 @@ public final class AppStore: TrainingDataProviding {
             self.registry = payload.registry
             self.allNightRows = payload.allNights
             self.workouts = payload.workouts
+            self.mostRecentRunWorkoutId = payload.mostRecentRunWorkoutId
+            self.reviewedWorkoutIds = payload.reviewedWorkoutIds
             self.portfolioSummary = payload.portfolioSummary
             self.activeCyclingRecovery = payload.activeCyclingRecovery
             self.latestWornBioDate = payload.allNights.last(where: { $0.hasMainSleep })?.bioDate
@@ -333,6 +360,7 @@ public final class AppStore: TrainingDataProviding {
             self.counterfactualRequest = payload.defaultCounterfactual
             self.counterfactualResponse = payload.counterfactualResponse
             self.causalGraphSimulated = payload.causalSimulated
+            self.currentSleepExpertReport = payload.sleepExpertReport
             self.remainingFitQuota = payload.remainingFitQuota
             self.lastSyncEpoch = payload.lastSyncEpoch
             self.lastSyncDateText = Self.formatLastSyncEpoch(payload.lastSyncEpoch)
@@ -367,6 +395,7 @@ public final class AppStore: TrainingDataProviding {
 
     nonisolated private static func performOffMainBoot(requestedBioDate: String?) async throws -> BootPayload {
         PersonalProfileStore.loadFromBundle(.main)
+        ExpertWeightsStore.loadAtLaunch()
         let profile = PersonalProfileStore.current
 
         guard let seedURL = Bundle.main.url(forResource: "coros_seed", withExtension: "sqlite.gz") else {
@@ -403,12 +432,16 @@ public final class AppStore: TrainingDataProviding {
         async let registryTask = repo.fetchModelRegistry()
         async let nightsTask = repo.fetchAllDailyNights()
         async let workoutsTask = repo.fetchWorkouts()
+        async let latestRunTask = repo.mostRecentRunWorkoutId()
+        async let reviewedIdsTask = repo.fetchReviewedWorkoutIds()
         async let quotaTask = repo.remainingFitQuota(todayISO: CorosMCPClient.utcTodayISO())
         async let lastSyncTask = repo.getSyncStateText(key: SyncCoordinator.lastMcpSyncKey)
 
         let registry = try await registryTask
         let allNights = try await nightsTask
         let workouts = try await workoutsTask
+        let latestRunId = try? await latestRunTask
+        let reviewedIds = (try? await reviewedIdsTask) ?? []
         let remainingQuota = try await quotaTask
         let lastSyncEpoch = (try await lastSyncTask).flatMap(Int64.init)
 
@@ -446,6 +479,8 @@ public final class AppStore: TrainingDataProviding {
             registry: registry,
             allNights: allNights,
             workouts: workouts,
+            mostRecentRunWorkoutId: latestRunId,
+            reviewedWorkoutIds: reviewedIds,
             portfolioSummary: portfolio,
             activeCyclingRecovery: cyclingRecovery,
             selectedBioDate: selection.selectedBioDate,
@@ -457,6 +492,7 @@ public final class AppStore: TrainingDataProviding {
             defaultCounterfactual: selection.defaultCounterfactual,
             counterfactualResponse: selection.counterfactualResponse,
             causalSimulated: selection.causalSimulated,
+            sleepExpertReport: selection.sleepExpertReport,
             remainingFitQuota: remainingQuota,
             lastSyncEpoch: lastSyncEpoch
         )
@@ -496,6 +532,7 @@ public final class AppStore: TrainingDataProviding {
             self.counterfactualRequest = payload.defaultCounterfactual
             self.counterfactualResponse = payload.counterfactualResponse
             self.causalGraphSimulated = payload.causalSimulated
+            self.currentSleepExpertReport = payload.sleepExpertReport
         }
     }
 
@@ -523,13 +560,185 @@ public final class AppStore: TrainingDataProviding {
         updateCounterfactual(req)
     }
 
-    // MARK: - TrainingDataProviding Conformance
+    // MARK: - TrainingDataProviding Conformance (Including v10 Body Review & Experts)
 
     public func loadWorkoutInspection(workoutId: String) async -> WorkoutInspectionRecord? {
         guard let repo = repository else { return nil }
         return await Task.detached(priority: .userInitiated) {
             try? await repo.fetchWorkoutInspection(workoutId: workoutId)
         }.value
+    }
+
+    public func isWorkoutEligibleForBodyReview(_ workout: WorkoutSummaryRow) -> Bool {
+        BodyReviewEligibility.isEligible(
+            workout: workout,
+            mostRecentRunWorkoutId: mostRecentRunWorkoutId,
+            hasExistingReview: reviewedWorkoutIds.contains(workout.workoutId)
+        )
+    }
+
+    public func loadBodyReview(workoutId: String) async -> BodyReviewRecord? {
+        guard let repo = repository else { return nil }
+        return await Task.detached(priority: .userInitiated) {
+            try? await repo.fetchBodyReview(workoutId: workoutId)
+        }.value
+    }
+
+    public func commitBodyReviewAndDiagnose(
+        record: WorkoutInspectionRecord,
+        frontRegions: [BodyRegionSelection],
+        backRegions: [BodyRegionSelection],
+        stopMicrostructure: RunningStopMicrostructureResult?
+    ) async -> BodyReviewRecord {
+        let nowEpoch = Int64(Date().timeIntervalSince1970)
+        let workout = record.summary
+        let sportGroup = BodyReviewEligibility.canonicalSportGroup(sport: workout.sport, subSport: workout.subSport)
+        let repo = repository
+        let nightsSnapshot = allNightRows
+        let workoutsSnapshot = workouts
+        let profileSnapshot = PersonalProfileStore.current
+        let bundleSnapshot = ExpertWeightsStore.current
+
+        let committed: BodyReviewRecord = await Task.detached(priority: .userInitiated) {
+            // 1. Immediately persist raw regions so selections are never lost mid-spinner
+            let initialRecord = BodyReviewRecord(
+                workoutId: workout.workoutId,
+                sportType: sportGroup,
+                completedAtEpoch: nowEpoch,
+                frontRegions: frontRegions,
+                backRegions: backRegions,
+                doctorDiagnosis: nil,
+                reviewVersion: 1,
+                updatedAtEpoch: nowEpoch
+            )
+            if let repo {
+                try? await repo.upsertBodyReview(initialRecord)
+            }
+
+            let recentReviews = (try? await repo?.fetchRecentBodyReviews(limit: 20)) ?? []
+            let onlinePayloads = (try? await repo?.fetchAllExpertOnlinePayloads()) ?? [:]
+            let priors = onlinePayloads["sports_doctor_priors"]?.sorenessPriors ?? [:]
+
+            // Resolve stop microstructure for runs if not passed in
+            let resolvedStops: RunningStopMicrostructureResult?
+            if let stopMicrostructure {
+                resolvedStops = stopMicrostructure
+            } else if BodyReviewEligibility.isRunningWorkout(sport: workout.sport, subSport: workout.subSport),
+                      let tel = record.telemetry1Hz, tel.count > 0 {
+                let sub = SportSubType(rawValue: workout.subSport) ?? .roadRun
+                resolvedStops = RunningStopMicrostructureEngine.analyze(
+                    telemetry: tel,
+                    subSport: sub,
+                    elapsedSec: workout.elapsedSec
+                )
+            } else {
+                resolvedStops = nil
+            }
+
+            // Compute sport telemetry features for clinical rule correlation
+            let councilDraft = ExpertsOrchestrator.evaluateWorkoutCouncil(
+                record: record,
+                allNights: nightsSnapshot,
+                allWorkouts: workoutsSnapshot,
+                bodyReview: nil,
+                recentReviews: recentReviews,
+                onlineStates: onlinePayloads,
+                bundle: bundleSnapshot,
+                profile: profileSnapshot
+            )
+
+            let diagnosis = SportsDoctorEngine.diagnose(
+                workout: workout,
+                frontRegions: frontRegions,
+                backRegions: backRegions,
+                priorNight: record.priorNight,
+                stopMicrostructure: resolvedStops,
+                extractedFeatures: councilDraft.extractedFeatures,
+                recentReviews: recentReviews,
+                sorenessPriors: priors,
+                graph: bundleSnapshot.sportsDoctorGraph,
+                nowEpoch: nowEpoch
+            )
+
+            let finalRecord = BodyReviewRecord(
+                workoutId: workout.workoutId,
+                sportType: sportGroup,
+                completedAtEpoch: nowEpoch,
+                frontRegions: frontRegions,
+                backRegions: backRegions,
+                doctorDiagnosis: diagnosis,
+                reviewVersion: 1,
+                updatedAtEpoch: Int64(Date().timeIntervalSince1970)
+            )
+            if let repo {
+                try? await repo.upsertBodyReview(finalRecord)
+                _ = try? await ExpertsOrchestrator.recordBodyReviewAndUpdatePriors(
+                    repository: repo,
+                    review: finalRecord,
+                    nowEpoch: finalRecord.updatedAtEpoch
+                )
+            }
+            return finalRecord
+        }.value
+
+        reviewedWorkoutIds.insert(committed.workoutId)
+        await refreshSleepExpertReport()
+        return committed
+    }
+
+    public func evaluateWorkoutCouncil(
+        record: WorkoutInspectionRecord,
+        bodyReview: BodyReviewRecord?,
+        stopMicrostructure: RunningStopMicrostructureResult?
+    ) async -> WorkoutExpertReport? {
+        let repo = repository
+        let nightsCopy = allNightRows
+        let workoutsCopy = workouts
+        let profileCopy = PersonalProfileStore.current
+        let bundleCopy = ExpertWeightsStore.current
+
+        return await Task.detached(priority: .userInitiated) {
+            let recentReviews = (try? await repo?.fetchRecentBodyReviews(limit: 20)) ?? []
+            let onlinePayloads = (try? await repo?.fetchAllExpertOnlinePayloads()) ?? [:]
+            return ExpertsOrchestrator.evaluateWorkoutCouncil(
+                record: record,
+                allNights: nightsCopy,
+                allWorkouts: workoutsCopy,
+                bodyReview: bodyReview,
+                recentReviews: recentReviews,
+                onlineStates: onlinePayloads,
+                bundle: bundleCopy,
+                profile: profileCopy
+            )
+        }.value
+    }
+
+    private func refreshSleepExpertReport() async {
+        guard let snap = currentSnapshot, let repo = repository else { return }
+        let nightsCopy = allNightRows
+        let workoutsCopy = workouts
+        let nightRow = nightsCopy.first(where: { $0.bioDate == snap.bioDate })
+        let profileCopy = PersonalProfileStore.current
+        let bundleCopy = ExpertWeightsStore.current
+
+        let report = await Task.detached(priority: .utility) { () -> SleepExpertReport in
+            let recentReviews = (try? await repo.fetchRecentBodyReviews(limit: 20)) ?? []
+            let onlinePayloads = (try? await repo.fetchAllExpertOnlinePayloads()) ?? [:]
+            return ExpertsOrchestrator.evaluateSleepCouncil(
+                snapshot: snap,
+                nightRow: nightRow,
+                allNights: nightsCopy,
+                allWorkouts: workoutsCopy,
+                recentReviews: recentReviews,
+                onlineStates: onlinePayloads,
+                bundle: bundleCopy,
+                profile: profileCopy
+            )
+        }.value
+
+        if currentSnapshot?.bioDate == snap.bioDate {
+            currentSleepExpertReport = report
+        }
     }
 
     // MARK: - OAuth, HealthKit & Sync Coordinator Wiring
@@ -890,6 +1099,8 @@ public final class AppStore: TrainingDataProviding {
             () -> (
                 [DailyNightRow],
                 [WorkoutSummaryRow],
+                String?,
+                Set<String>,
                 PortfolioTrendsSummary,
                 CyclingRecoveryResult?,
                 DateSelectionPayload,
@@ -899,6 +1110,8 @@ public final class AppStore: TrainingDataProviding {
                   let workouts = try? await repo.fetchWorkouts() else {
                 return nil
             }
+            let latestRunId = try? await repo.mostRecentRunWorkoutId()
+            let reviewedIds = (try? await repo.fetchReviewedWorkoutIds()) ?? []
             let targetDate = nights.last(where: { $0.hasMainSleep })?.bioDate ?? fallbackDate
             guard let selection = try? await Self.buildDateSelection(
                     bioDate: targetDate,
@@ -915,12 +1128,14 @@ public final class AppStore: TrainingDataProviding {
             )
             let refEpoch = Self.computeReferenceEpoch(for: targetDate, allNights: nights, workouts: workouts)
             let rec = Self.computeActiveCyclingRecovery(workouts: workouts, referenceEpoch: refEpoch)
-            return (nights, workouts, portfolio, rec, selection, targetDate)
+            return (nights, workouts, latestRunId, reviewedIds, portfolio, rec, selection, targetDate)
         }.value
 
-        if let (nights, workouts, portfolio, rec, selection, targetDate) = refreshed {
+        if let (nights, workouts, latestRunId, reviewedIds, portfolio, rec, selection, targetDate) = refreshed {
             self.allNightRows = nights
             self.workouts = workouts
+            self.mostRecentRunWorkoutId = latestRunId
+            self.reviewedWorkoutIds = reviewedIds
             self.portfolioSummary = portfolio
             self.activeCyclingRecovery = rec
             self.latestWornBioDate = targetDate
@@ -934,6 +1149,7 @@ public final class AppStore: TrainingDataProviding {
             self.counterfactualRequest = selection.defaultCounterfactual
             self.counterfactualResponse = selection.counterfactualResponse
             self.causalGraphSimulated = selection.causalSimulated
+            self.currentSleepExpertReport = selection.sleepExpertReport
         }
     }
 
@@ -948,9 +1164,13 @@ public final class AppStore: TrainingDataProviding {
     ) async throws -> DateSelectionPayload {
         async let intradayTask = repository.fetchNightIntradayBundle(bioDate: bioDate)
         async let actogramTask = repository.fetchActogramRows(days: 21, endingAt: bioDate)
+        async let recentReviewsTask = repository.fetchRecentBodyReviews(limit: 20)
+        async let onlinePayloadsTask = repository.fetchAllExpertOnlinePayloads()
 
         let intraday = try? await intradayTask
         let actogram = (try? await actogramTask) ?? []
+        let recentReviews = (try? await recentReviewsTask) ?? []
+        let onlinePayloads = (try? await onlinePayloadsTask) ?? [:]
 
         guard let targetIdx = allNights.firstIndex(where: { $0.bioDate == bioDate }) else {
             let fallbackReq = CounterfactualRequest(
@@ -969,7 +1189,8 @@ public final class AppStore: TrainingDataProviding {
                 causalLive: nil,
                 defaultCounterfactual: fallbackReq,
                 counterfactualResponse: nil,
-                causalSimulated: nil
+                causalSimulated: nil,
+                sleepExpertReport: nil
             )
         }
 
@@ -1021,6 +1242,17 @@ public final class AppStore: TrainingDataProviding {
             registry: registry
         )
 
+        let sleepExpertReport = ExpertsOrchestrator.evaluateSleepCouncil(
+            snapshot: snapshot,
+            nightRow: targetRow,
+            allNights: allNights,
+            allWorkouts: workouts,
+            recentReviews: recentReviews,
+            onlineStates: onlinePayloads,
+            bundle: ExpertWeightsStore.current,
+            profile: PersonalProfileStore.current
+        )
+
         return DateSelectionPayload(
             selectedBioDate: bioDate,
             snapshot: snapshot,
@@ -1030,7 +1262,8 @@ public final class AppStore: TrainingDataProviding {
             causalLive: causalLive,
             defaultCounterfactual: defaultReq,
             counterfactualResponse: causalSim.counterfactualResult,
-            causalSimulated: causalSim
+            causalSimulated: causalSim,
+            sleepExpertReport: sleepExpertReport
         )
     }
 

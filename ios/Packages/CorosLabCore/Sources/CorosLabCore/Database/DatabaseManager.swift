@@ -29,6 +29,41 @@ public final class DatabaseManager: Sendable {
             }
         }
         self.dbPool = try DatabasePool(path: path, configuration: config)
+        if !readOnly {
+            try self.dbPool.write { db in
+                try Self.ensureV10Tables(in: db)
+            }
+        }
+    }
+
+    /// Idempotent v10 schema migration creating `body_reviews` and `expert_online_state`
+    /// without disturbing any existing Silver or Gold tables.
+    public static func ensureV10Tables(in db: Database) throws {
+        try db.execute(sql: """
+        CREATE TABLE IF NOT EXISTS body_reviews (
+          workout_id            TEXT PRIMARY KEY NOT NULL,
+          sport_type            TEXT NOT NULL,
+          completed_at          INTEGER NOT NULL,
+          front_regions_json    TEXT NOT NULL DEFAULT '[]',
+          back_regions_json     TEXT NOT NULL DEFAULT '[]',
+          doctor_diagnosis_json TEXT,
+          review_version        INTEGER NOT NULL DEFAULT 1,
+          updated_at            INTEGER NOT NULL
+        );
+        """)
+        try db.execute(sql: """
+        CREATE INDEX IF NOT EXISTS idx_body_reviews_completed
+          ON body_reviews(completed_at DESC);
+        """)
+        try db.execute(sql: """
+        CREATE TABLE IF NOT EXISTS expert_online_state (
+          expert_id             TEXT PRIMARY KEY NOT NULL,
+          state_json            TEXT NOT NULL,
+          sample_count          INTEGER NOT NULL DEFAULT 0,
+          last_target_date      TEXT,
+          updated_at            INTEGER NOT NULL
+        );
+        """)
     }
 
     /// Atomically unpacks `coros_seed.sqlite.gz` to `destinationURL` on first launch, verifies

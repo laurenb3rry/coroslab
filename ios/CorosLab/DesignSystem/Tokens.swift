@@ -18,6 +18,18 @@ public enum CorosColors {
     public static let bayCyan = Color(hex: 0x38D9E8)
     public static let lightSlate = Color(hex: 0x5C636E)
 
+    // Body Review OLED anatomical canvas & luminous muscle pad palette
+    public static let bodySilhouetteFill = Color(hex: 0x0A0C10)
+    public static let bodySilhouetteStroke = Color(hex: 0x2E333D)
+    public static let bodyPadDormantFill = Color(hex: 0x151820)
+    public static let bodyPadDormantStroke = Color(hex: 0x262B35)
+    public static let bodyPadSoreCore = Color(hex: 0xF5A623)
+    public static let bodyPadSoreEdge = Color(hex: 0xF06E4B)
+    public static let bodyPadSoreStroke = Color(hex: 0xFFC86B)
+    public static let bodyPadSharpCore = Color(hex: 0xFF8A80)
+    public static let bodyPadSharpEdge = Color(hex: 0xF05A4F)
+    public static let bodyPadSharpStroke = Color(hex: 0xFF9E96)
+
     public static func sportColor(for subSport: String) -> Color {
         switch subSport {
         case "open_water_swim": return bayCyan

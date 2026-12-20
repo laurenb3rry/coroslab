@@ -52,10 +52,11 @@ public struct StateTodayView: View {
                             .padding(.horizontal, 20)
                             .padding(.bottom, 18)
 
-                        // 5. Below-the-fold Sleep Breakdown (clean seamless flow, zero instructional clutter)
+                        // 5. Below-the-fold Sleep Breakdown + Inter-Expert Council (Sleep Expert + Personal Twin)
                         SleepBreakdownSection(
                             snapshot: snap,
                             intraday: store.selectedIntraday,
+                            sleepExpertReport: store.currentSleepExpertReport,
                             isSyncing: store.isSyncing,
                             onSyncHealth: {
                                 Task { await store.syncHealthKitNow() }

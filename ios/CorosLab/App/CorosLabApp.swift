@@ -31,6 +31,7 @@ public struct CorosLabApp: App {
 
     public init() {
         PersonalProfileStore.loadFromBundle(.main)
+        ExpertWeightsStore.loadAtLaunch()
     }
 
     public var body: some Scene {

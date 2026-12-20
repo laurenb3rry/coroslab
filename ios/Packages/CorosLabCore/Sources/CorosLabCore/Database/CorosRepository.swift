@@ -2128,6 +2128,9 @@ public final class CorosRepository: Sendable {
                 )
             }
         }
+
+        // Idempotent on-device continual learning step for newly ingested running/swimming/cycling workouts.
+        try? await ExpertsOrchestrator.applyWorkoutOnlineUpdateIfNew(repository: self, workoutId: workout.workoutId)
     }
 
     // MARK: - Row Mappers
@@ -2937,6 +2940,9 @@ public final class CorosRepository: Sendable {
                 )
             }
         }
+
+        // Idempotent on-device continual learning step for any newly recomputed worn nights.
+        try? await ExpertsOrchestrator.applyOnlineUpdateIfNew(repository: self, bioDates: bioDates)
     }
 
     private static func unwrappedLocalHour(epoch: Int64, tzOffsetMin: Int) -> Double {
@@ -2945,5 +2951,209 @@ public final class CorosRepository: Sendable {
         if secOfDay < 0 { secOfDay += 86400 }
         let hr = Double(secOfDay) / 3600.0
         return hr < 12.0 ? (hr + 24.0) : hr
+    }
+
+    // MARK: - v10 Body Reviews & On-Device Expert Online State (Section 3.3)
+
+    /// Returns the `workout_id` of the newest running workout (`road_run`, `trail_run`, `track_run`, or `sport = 'running'`).
+    public func mostRecentRunWorkoutId() async throws -> String? {
+        try await dbManager.read { db in
+            try String.fetchOne(
+                db,
+                sql: """
+                SELECT workout_id
+                FROM workouts
+                WHERE LOWER(sport) = 'running'
+                   OR LOWER(sub_sport) IN ('road_run', 'trail_run', 'track_run')
+                ORDER BY start_utc DESC
+                LIMIT 1
+                """
+            )
+        }
+    }
+
+    public func fetchBodyReview(workoutId: String) async throws -> BodyReviewRecord? {
+        try await dbManager.read { db in
+            guard try db.tableExists("body_reviews") else { return nil }
+            guard let row = try Row.fetchOne(
+                db,
+                sql: """
+                SELECT workout_id, sport_type, completed_at, front_regions_json, back_regions_json,
+                       doctor_diagnosis_json, review_version, updated_at
+                FROM body_reviews
+                WHERE workout_id = ?
+                """,
+                arguments: [workoutId]
+            ) else {
+                return nil
+            }
+            return Self.mapBodyReviewRow(row)
+        }
+    }
+
+    public func fetchReviewedWorkoutIds() async throws -> Set<String> {
+        try await dbManager.read { db in
+            guard try db.tableExists("body_reviews") else { return [] }
+            let ids = try String.fetchAll(db, sql: "SELECT workout_id FROM body_reviews")
+            return Set(ids)
+        }
+    }
+
+    public func fetchRecentBodyReviews(limit: Int = 20) async throws -> [BodyReviewRecord] {
+        try await dbManager.read { db in
+            guard try db.tableExists("body_reviews") else { return [] }
+            let rows = try Row.fetchAll(
+                db,
+                sql: """
+                SELECT workout_id, sport_type, completed_at, front_regions_json, back_regions_json,
+                       doctor_diagnosis_json, review_version, updated_at
+                FROM body_reviews
+                ORDER BY completed_at DESC
+                LIMIT ?
+                """,
+                arguments: [max(1, limit)]
+            )
+            return rows.map(Self.mapBodyReviewRow)
+        }
+    }
+
+    public func upsertBodyReview(_ review: BodyReviewRecord) async throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let frontJson = String(data: try encoder.encode(review.frontRegions), encoding: .utf8) ?? "[]"
+        let backJson = String(data: try encoder.encode(review.backRegions), encoding: .utf8) ?? "[]"
+        let diagnosisJson: String? = try review.doctorDiagnosis.map {
+            String(data: try encoder.encode($0), encoding: .utf8) ?? ""
+        }
+
+        try await dbManager.write { db in
+            try DatabaseManager.ensureV10Tables(in: db)
+            try db.execute(
+                sql: """
+                INSERT INTO body_reviews (
+                  workout_id, sport_type, completed_at, front_regions_json, back_regions_json,
+                  doctor_diagnosis_json, review_version, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(workout_id) DO UPDATE SET
+                  sport_type = excluded.sport_type,
+                  completed_at = excluded.completed_at,
+                  front_regions_json = excluded.front_regions_json,
+                  back_regions_json = excluded.back_regions_json,
+                  doctor_diagnosis_json = COALESCE(excluded.doctor_diagnosis_json, body_reviews.doctor_diagnosis_json),
+                  review_version = excluded.review_version,
+                  updated_at = excluded.updated_at
+                """,
+                arguments: [
+                    review.workoutId,
+                    review.sportType,
+                    review.completedAtEpoch,
+                    frontJson,
+                    backJson,
+                    diagnosisJson,
+                    review.reviewVersion,
+                    review.updatedAtEpoch,
+                ]
+            )
+        }
+    }
+
+    public func fetchExpertOnlineState(expertId: String) async throws -> ExpertOnlineStateRecord? {
+        try await dbManager.read { db in
+            guard try db.tableExists("expert_online_state") else { return nil }
+            guard let row = try Row.fetchOne(
+                db,
+                sql: """
+                SELECT expert_id, state_json, sample_count, last_target_date, updated_at
+                FROM expert_online_state
+                WHERE expert_id = ?
+                """,
+                arguments: [expertId]
+            ) else {
+                return nil
+            }
+            return Self.mapExpertOnlineStateRow(row)
+        }
+    }
+
+    public func fetchAllExpertOnlineStates() async throws -> [String: ExpertOnlineStateRecord] {
+        try await dbManager.read { db in
+            guard try db.tableExists("expert_online_state") else { return [:] }
+            let rows = try Row.fetchAll(
+                db,
+                sql: "SELECT expert_id, state_json, sample_count, last_target_date, updated_at FROM expert_online_state"
+            )
+            var out: [String: ExpertOnlineStateRecord] = [:]
+            for r in rows {
+                let rec = Self.mapExpertOnlineStateRow(r)
+                out[rec.expertId] = rec
+            }
+            return out
+        }
+    }
+
+    public func fetchAllExpertOnlinePayloads() async throws -> [String: ExpertOnlineStatePayload] {
+        let records = try await fetchAllExpertOnlineStates()
+        var out: [String: ExpertOnlineStatePayload] = [:]
+        for (expertId, rec) in records {
+            out[expertId] = ExpertsOrchestrator.decodePayload(from: rec, expertId: expertId)
+        }
+        return out
+    }
+
+    public func upsertExpertOnlineState(_ record: ExpertOnlineStateRecord) async throws {
+        try await dbManager.write { db in
+            try DatabaseManager.ensureV10Tables(in: db)
+            try db.execute(
+                sql: """
+                INSERT INTO expert_online_state (
+                  expert_id, state_json, sample_count, last_target_date, updated_at
+                ) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(expert_id) DO UPDATE SET
+                  state_json = excluded.state_json,
+                  sample_count = excluded.sample_count,
+                  last_target_date = COALESCE(excluded.last_target_date, expert_online_state.last_target_date),
+                  updated_at = excluded.updated_at
+                """,
+                arguments: [
+                    record.expertId,
+                    record.stateJson,
+                    record.sampleCount,
+                    record.lastTargetDate,
+                    record.updatedAtEpoch,
+                ]
+            )
+        }
+    }
+
+    private static func mapBodyReviewRow(_ row: Row) -> BodyReviewRecord {
+        let decoder = JSONDecoder()
+        let frontStr: String = row["front_regions_json"] ?? "[]"
+        let backStr: String = row["back_regions_json"] ?? "[]"
+        let diagStr: String? = row["doctor_diagnosis_json"]
+
+        let front = frontStr.data(using: .utf8).flatMap { try? decoder.decode([BodyRegionSelection].self, from: $0) } ?? []
+        let back = backStr.data(using: .utf8).flatMap { try? decoder.decode([BodyRegionSelection].self, from: $0) } ?? []
+        let diag = diagStr?.data(using: .utf8).flatMap { try? decoder.decode(SportsDoctorDiagnosis.self, from: $0) }
+
+        return BodyReviewRecord(
+            workoutId: row["workout_id"],
+            sportType: row["sport_type"],
+            completedAtEpoch: row["completed_at"],
+            frontRegions: front,
+            backRegions: back,
+            doctorDiagnosis: diag,
+            reviewVersion: row["review_version"] ?? 1,
+            updatedAtEpoch: row["updated_at"]
+        )
+    }
+
+    private static func mapExpertOnlineStateRow(_ row: Row) -> ExpertOnlineStateRecord {
+        ExpertOnlineStateRecord(
+            expertId: row["expert_id"],
+            stateJson: row["state_json"],
+            sampleCount: row["sample_count"] ?? 0,
+            lastTargetDate: row["last_target_date"],
+            updatedAtEpoch: row["updated_at"]
+        )
     }
 }

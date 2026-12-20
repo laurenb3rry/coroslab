@@ -7,6 +7,7 @@ import SwiftUI
 public struct SleepBreakdownSection: View {
     public let snapshot: DailyStateSnapshot
     public let intraday: NightIntradayBundle?
+    public let sleepExpertReport: SleepExpertReport?
     public let isSyncing: Bool
     public let onSyncHealth: () -> Void
 
@@ -15,11 +16,13 @@ public struct SleepBreakdownSection: View {
     public init(
         snapshot: DailyStateSnapshot,
         intraday: NightIntradayBundle?,
+        sleepExpertReport: SleepExpertReport? = nil,
         isSyncing: Bool = false,
         onSyncHealth: @escaping () -> Void = {}
     ) {
         self.snapshot = snapshot
         self.intraday = intraday
+        self.sleepExpertReport = sleepExpertReport
         self.isSyncing = isSyncing
         self.onSyncHealth = onSyncHealth
     }
@@ -37,6 +40,12 @@ public struct SleepBreakdownSection: View {
             HairlineDivider()
 
             bedtimeAndTonightSection
+
+            if let report = sleepExpertReport {
+                HairlineDivider()
+
+                interExpertCouncilSection(report: report)
+            }
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 32)
@@ -646,6 +655,171 @@ public struct SleepBreakdownSection: View {
                 .font(.system(size: 10.5, weight: .regular, design: .default))
                 .foregroundStyle(CorosColors.mutedLabel)
         }
+    }
+
+    // MARK: - 4. Sleep Expert + Personal Twin Inter-Expert Council Brief (Pure-OLED Hairline Style)
+
+    private func interExpertCouncilSection(report: SleepExpertReport) -> some View {
+        let sleepBrief = report.sleepExpert
+        let twinBrief = report.athleteTwin
+        let sleepAccent = CorosColors.accent(for: sleepBrief.tone)
+        let twinAccent = CorosColors.accent(for: twinBrief.tone)
+
+        return VStack(alignment: .leading, spacing: 20) {
+            // A. Sleep Expert ML Brief
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 8) {
+                    Text(sleepBrief.title.uppercased())
+                        .font(CorosFonts.microLabel)
+                        .tracking(1.3)
+                        .foregroundStyle(sleepAccent)
+
+                    Spacer(minLength: 8)
+
+                    if let scoreLabel = sleepBrief.primaryScoreLabel, !scoreLabel.isEmpty {
+                        Text(scoreLabel.uppercased())
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(sleepAccent)
+                    } else if let q = report.sleepQualityScore {
+                        Text("\(Int(q.rounded())) / 100")
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(sleepAccent)
+                    }
+                }
+
+                Text(sleepBrief.headline)
+                    .font(.system(size: 15.5, weight: .semibold, design: .default))
+                    .foregroundStyle(CorosColors.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Text(sleepBrief.coachSummary)
+                    .font(CorosFonts.bodySecondary)
+                    .foregroundStyle(CorosColors.secondaryText)
+                    .lineSpacing(2.4)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if !sleepBrief.topDrivers.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(sleepBrief.topDrivers.prefix(3)) { driver in
+                                let dColor = CorosColors.accent(for: driver.tone)
+                                HStack(spacing: 4.5) {
+                                    Circle().fill(dColor).frame(width: 5, height: 5)
+                                    Text(driver.label)
+                                        .font(.system(size: 10.5, weight: .regular, design: .default))
+                                        .foregroundStyle(CorosColors.secondaryText)
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .overlay(Capsule().stroke(CorosColors.hairline, lineWidth: 0.7))
+                            }
+                        }
+                    }
+                    .padding(.top, 2)
+                }
+
+                HStack(alignment: .top, spacing: 10) {
+                    Rectangle().fill(sleepAccent.opacity(0.80)).frame(width: 1.5)
+                    VStack(alignment: .leading, spacing: 2.5) {
+                        Text("TONIGHT TARGET")
+                            .font(CorosFonts.microAxis)
+                            .tracking(1.1)
+                            .foregroundStyle(sleepAccent)
+                        Text(report.tonightTarget)
+                            .font(CorosFonts.bodySecondary)
+                            .foregroundStyle(CorosColors.primaryText.opacity(0.92))
+                            .lineSpacing(2.1)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.top, 2)
+            }
+
+            HairlineDivider()
+
+            // B. Personal Twin Holistic Conference (`PersonalProfileStore.current.athleteExpertTitle`)
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 8) {
+                    Text(twinBrief.title.uppercased())
+                        .font(CorosFonts.microLabel)
+                        .tracking(1.3)
+                        .foregroundStyle(twinAccent)
+
+                    Spacer(minLength: 8)
+
+                    if let ready = report.holisticReadinessScore {
+                        Text("READY \(Int(ready.rounded()))")
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(twinAccent)
+                    } else if let label = twinBrief.primaryScoreLabel {
+                        Text(label.uppercased())
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(twinAccent)
+                    }
+                }
+
+                Text(report.conference.consensusHeadline)
+                    .font(.system(size: 15.5, weight: .semibold, design: .default))
+                    .foregroundStyle(CorosColors.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Text(report.conference.consensusSummary)
+                    .font(CorosFonts.bodySecondary)
+                    .foregroundStyle(CorosColors.primaryText.opacity(0.90))
+                    .lineSpacing(2.4)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if let soreSummary = report.recentSoreRegionsSummary, !soreSummary.isEmpty {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(CorosColors.amber)
+                            .frame(width: 5.5, height: 5.5)
+                        Text(soreSummary)
+                            .font(CorosFonts.microAxis)
+                            .tracking(0.6)
+                            .foregroundStyle(CorosColors.amber)
+                            .lineLimit(2)
+                    }
+                    .padding(.top, 2)
+                }
+
+                HStack(alignment: .top, spacing: 10) {
+                    Rectangle().fill(CorosColors.mint.opacity(0.75)).frame(width: 1.5)
+                    VStack(alignment: .leading, spacing: 2.5) {
+                        Text("WHAT'S IMPROVING")
+                            .font(CorosFonts.microAxis)
+                            .tracking(1.1)
+                            .foregroundStyle(CorosColors.mint)
+                        Text(report.whatsImproving)
+                            .font(CorosFonts.bodySecondary)
+                            .foregroundStyle(CorosColors.secondaryText)
+                            .lineSpacing(2.1)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.top, 2)
+
+                HStack(alignment: .top, spacing: 10) {
+                    Rectangle().fill(twinAccent.opacity(0.85)).frame(width: 1.5)
+                    VStack(alignment: .leading, spacing: 2.5) {
+                        Text("HIGHEST-LEVERAGE MOVE")
+                            .font(CorosFonts.microAxis)
+                            .tracking(1.1)
+                            .foregroundStyle(twinAccent)
+                        Text(twinBrief.actionableMove)
+                            .font(CorosFonts.bodySecondary)
+                            .foregroundStyle(CorosColors.primaryText.opacity(0.92))
+                            .lineSpacing(2.1)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+        .accessibilityIdentifier("sleep_expert_council_section")
     }
 }
 

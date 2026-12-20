@@ -58,7 +58,7 @@ public struct TrainingTabView: View {
             .accessibilityHidden(showingDetail)
 
             if let workoutId = store.selectedWorkoutId {
-                WorkoutDetailView(
+                WorkoutDetailFlowContainer(
                     workoutId: workoutId,
                     store: store,
                     onBack: {

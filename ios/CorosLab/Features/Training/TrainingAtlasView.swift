@@ -497,6 +497,30 @@ public struct TrainingAtlasView: View {
 
                         Spacer(minLength: 8)
 
+                        if store.reviewedWorkoutIds.contains(w.workoutId) {
+                            HStack(spacing: 4) {
+                                Circle()
+                                    .fill(CorosColors.mint)
+                                    .frame(width: 5, height: 5)
+                                Text("BODY")
+                                    .font(.system(size: 8.5, weight: .medium, design: .monospaced))
+                                    .tracking(0.7)
+                                    .foregroundStyle(CorosColors.mint)
+                            }
+                            .accessibilityIdentifier("workout_row_reviewed_\(w.workoutId)")
+                        } else if store.isWorkoutEligibleForBodyReview(w) {
+                            HStack(spacing: 4) {
+                                Circle()
+                                    .fill(CorosColors.amber)
+                                    .frame(width: 5, height: 5)
+                                Text("REVIEW")
+                                    .font(.system(size: 8.5, weight: .medium, design: .monospaced))
+                                    .tracking(0.7)
+                                    .foregroundStyle(CorosColors.amber)
+                            }
+                            .accessibilityIdentifier("workout_row_review_pending_\(w.workoutId)")
+                        }
+
                         Text(CorosFormat.shortMonthDay(w.localDate))
                             .font(CorosFonts.microLabel)
                             .tracking(0.8)

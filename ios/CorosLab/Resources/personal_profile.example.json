@@ -1,4 +1,9 @@
 {
+  "athleteDisplayName": "Athlete",
+  "athleteExpertTitle": "ATHLETE TWIN",
+  "bodyReviewCutoffDate": "2026-12-20",
+  "bodyReviewEnableMostRecentRun": true,
+  "bodyReviewExtraWorkoutIds": [],
   "archiveMonths": 12.0,
   "archiveSpanLabel": "ARCHIVE",
   "archiveSpanLowercase": "your archive",
